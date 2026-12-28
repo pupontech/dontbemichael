@@ -366,7 +366,15 @@ async function play() {
   caption(6, 'Answer once. Michael hands it to the right person.', 'floor');
   await wait(900);
   const card = await find(() => document.querySelector<HTMLElement>('[data-right-column]') ?? document.body, 'Needs you');
-  const option = await find(() => [...card.querySelectorAll<HTMLElement>('button, label, [role="radio"]')].filter((e) => visible(e) && words(e).includes(OPTION)).pop(), 'the option');
+  // Since 0.7.3 the card you are on stays open and new ones wait folded above, so go up and open Margaret's, as a person does.
+  const asked = QUESTIONS.find((q) => q.id === ANSWERED_ID)!.title as string;
+  const hasOption = () => [...card.querySelectorAll<HTMLElement>('button, label, [role="radio"]')].filter((e) => visible(e) && words(e).includes(OPTION)).pop();
+  if (!hasOption()) {
+    await click(await find(() => [...card.querySelectorAll<HTMLElement>('button, [role="button"]')].find((e) => visible(e) && words(e).endsWith('new above')), 'new above'));
+    await wait(1500); // the panel scrolls up first, or the pointer lands above the card
+    if (!hasOption()) await click(await find(() => [...card.querySelectorAll<HTMLElement>('button, [role="button"]')].filter((e) => visible(e) && words(e).startsWith(asked)).pop(), "Margaret's card"));
+  }
+  const option = await find(hasOption, 'the option');
   await click(option);
   const box = await find(() => [...card.querySelectorAll<HTMLTextAreaElement>('textarea')].find(visible), 'the answer box');
   await typeInto(box, NOTE, 32);

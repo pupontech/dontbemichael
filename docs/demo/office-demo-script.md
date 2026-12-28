@@ -101,9 +101,10 @@ typed, so a viewer can follow without sound.
 
 ### 6. You answer once (0:56 to 1:05)
 **Caption:** Answer once. Michael hands it to the right person.
-- Kelly's question is open at the top. The pointer picks **Send the form and
-  guide**, adds the note "Also offer her a 15 minute call to walk through it."
-  and presses **Send option 1 and note to Kelly**.
+- The Hendersons' card, the first in, is still open; the others wait folded
+  above it. The pointer presses **3 new above**, opens Kelly's question, picks
+  **Send the form and guide**, adds the note "Also offer her a 15 minute call to
+  walk through it." and presses **Send option 1 and note to Kelly**.
 - The answer flies to Michael as a paper plane; Michael points at Kelly's pod.
 
 ### 7. The work goes out (1:05 to 1:17)

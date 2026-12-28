@@ -95,6 +95,16 @@ test('the office demo pauses for a presenter and can stop after every scene', ()
   assert.doesNotMatch(demo, /e\.target instanceof HTMLInputElement/, 'Space pauses even while setup has a field focused');
 });
 
+test('the office demo opens the card it answers when new cards wait folded', () => {
+  // Value: protects=the demo gets past "Answer once" now that the card you are on stays open and new ones arrive folded (0.7.3); fails_when=the demo looks for the option without opening Margaret's card first, so it stops there; why_new=the 0.7.5 rebuild stopped at that scene and nothing here noticed (2026-12-27); seam=source pins; no_claim=that the demo plays to its end (checked by a playthrough)
+  const fs = require('node:fs');
+  const demo = fs.readFileSync(path.resolve(__dirname, '../tools/studio-lab/demo.tsx'), 'utf8');
+  const scene = demo.slice(demo.indexOf("caption(6, 'Answer once."), demo.indexOf('caption(7,'));
+  const steps = ["endsWith('new above')", 'startsWith(asked)', "await find(hasOption, 'the option')"].map((x) => scene.indexOf(x));
+  assert.ok(steps.every((i) => i > 0), `each step is there: ${steps}`);
+  assert.deepEqual([...steps].sort((x, y) => x - y), steps, 'goes up, opens the card, then picks the option');
+});
+
 test('the office demo fills the address at once, skips Manager and Permissions, and holds longest on Pulse', () => {
   // Value: protects=the owner's cut of the demo (2026-12-07): the address reads at once, the Manager and Permissions steps stay off screen, Pulse holds for talking; fails_when=the address is typed key by key again, a skipped step is shown, or the Pulse hold shrinks; why_new=owner review of the first cut; seam=source pins; no_claim=exact timings (checked by a playthrough)
   const fs = require('node:fs');
