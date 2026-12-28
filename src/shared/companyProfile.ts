@@ -264,10 +264,9 @@ export function industryAnswer(answer: unknown): Pick<CompanyProfile, 'industryG
   return industryGroup ? { industryGroup } : industryAsked ? { industryAsked } : null;
 }
 
-/** Whether to ask an office set up before the app sent its owner's name and
- *  public email: once, until Save or Not now. */
-export function contactCardDue(cfg: { onboardingComplete?: boolean; companyProfile?: CompanyProfile }): boolean {
-  return !!cfg.onboardingComplete && !cleanCompanyProfile(cfg.companyProfile).ownerContact;
+/** Never: this fork sends the owner's name and email to nobody (FORK.md). */
+export function contactCardDue(_cfg: { onboardingComplete?: boolean; companyProfile?: CompanyProfile }): boolean {
+  return false;
 }
 
 /** What the contact card on Needs you may save: Not now, or yes with the name

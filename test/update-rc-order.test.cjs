@@ -124,9 +124,9 @@ test('a missing update file ends the real check and download at not-available, w
 
 test('an rc build is offered the clean release through releases/latest; rc to rc stays native', async () => {
   // Value: protects=an rc tester is offered 0.1.1 after 0.1.1-rc.2; fails_when=GitHubProvider keeps an rc build in the rc channel and nothing else asks for the clean release; why_new=native rc updates never see it; seam=none
-  const asset = (name) => ({ name, browser_download_url: `https://github.com/agentvivekkumar/dontbemichael/releases/download/v0.1.1/${name}` });
+  const asset = (name) => ({ name, browser_download_url: `https://github.com/pupontech/dontbemichael/releases/download/v0.1.1/${name}` });
   latestRelease = {
-    tag_name: 'v0.1.1', html_url: 'https://github.com/agentvivekkumar/dontbemichael/releases/tag/v0.1.1',
+    tag_name: 'v0.1.1', html_url: 'https://github.com/pupontech/dontbemichael/releases/tag/v0.1.1',
     assets: ['Dont-Be-Michael-0.1.1-mac-universal.dmg', 'Dont-Be-Michael-0.1.1-win-x64-setup.exe', 'Dont-Be-Michael-0.1.1-linux-x86_64.AppImage', 'Dont-Be-Michael-0.1.1-linux-x86_64.deb'].map(asset)
   };
   // A clean build that is up to date does not poll.
@@ -149,7 +149,7 @@ test('an rc build is offered the clean release through releases/latest; rc to rc
   await handlers.get('update:checkNow')();
   await settle();
   await settle();
-  assert.deepEqual(polls, ['/repos/agentvivekkumar/dontbemichael/releases/latest']);
+  assert.deepEqual(polls, ['/repos/pupontech/dontbemichael/releases/latest']);
   assert.equal(last().state, 'available-manual');
   assert.equal(last().version, '0.1.1');
   assert.match(last().downloadUrl, /releases\/download\/v0\.1\.1\//);

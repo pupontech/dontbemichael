@@ -919,6 +919,9 @@ const api = {
    *  add, fix or switch (`id`). Tokens stay in main. */
   mailGoogleSignIn: (input: { id?: string; provider: MailProvider; address: string }): Promise<{ ok: true; record: MailboxRecord } | { ok: false; kind: string; reason: string; cancelled?: boolean }> =>
     ipcRenderer.invoke('mail:googleSignIn', input),
+  /** An Outlook mailbox through Sign in with Microsoft: add, or sign in again (`id`). */
+  mailMicrosoftSignIn: (input: { id?: string; address: string; clientId: string; tenant: string }): Promise<{ ok: true; record: MailboxRecord } | { ok: false; kind: string; reason: string; cancelled?: boolean }> =>
+    ipcRenderer.invoke('mail:microsoftSignIn', input),
   /** The Gmail sign in left the browser and is testing the mailbox: Cancel
    *  stops working from here. Returns the unsubscribe. */
   onMailGoogleSignInTesting: (cb: () => void): (() => void) => {

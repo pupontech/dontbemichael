@@ -26,7 +26,7 @@ stub('stub:name', { useResolvedGodName: () => 'Michael' });
 loadTs('src/renderer/src/i18n/index.ts');
 const ind = loadTs('src/shared/industries.ts');
 const cp = loadTs('src/shared/companyProfile.ts');
-const { KINDS } = loadTs('src/shared/officeCount.ts');
+const KINDS = ['restaurant-food', 'retail-shop', 'pro-services', 'home-services', 'saas-consulting'];
 const { IndustryCard, answerIndustry } = loadTs('src/renderer/src/components/IndustryCard.tsx');
 const { CompanyProfileFields } = loadTs('src/renderer/src/components/CompanyProfileFields.tsx');
 

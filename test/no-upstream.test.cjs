@@ -39,12 +39,12 @@ test('no file the app ships or builds from points upstream', () => {
 
 test('updates come from this repo, with installers named for this app', () => {
   const { REPO, installerUrl } = loadTs('src/shared/updateState.ts');
-  assert.equal(REPO, 'agentvivekkumar/dontbemichael');
+  assert.equal(REPO, 'pupontech/dontbemichael');
   assert.equal(installerUrl('1.0.0', 'darwin', 'arm64'),
-    'https://github.com/agentvivekkumar/dontbemichael/releases/download/v1.0.0/Dont-Be-Michael-1.0.0-mac-universal.dmg', 'Mac releases ship one universal dmg');
+    'https://github.com/pupontech/dontbemichael/releases/download/v1.0.0/Dont-Be-Michael-1.0.0-mac-universal.dmg', 'Mac releases ship one universal dmg');
   assert.match(read('src/main/updater.ts'), /import \{[^}]*\bREPO\b[^}]*\} from '\.\.\/shared\/updateState';/, 'one REPO, shared');
   const builder = read('electron-builder.yml');
-  assert.match(builder, /publish:\n\s+provider: github\n\s+owner: agentvivekkumar\n\s+repo: dontbemichael/);
+  assert.match(builder, /publish:\n\s+provider: github\n\s+owner: pupontech\n\s+repo: dontbemichael/);
   // The file names the build produces are the ones installerUrl() links to.
   for (const name of ['Dont-Be-Michael-${version}-mac-${arch}.${ext}', 'Dont-Be-Michael-${version}-win-x64-setup.exe', 'Dont-Be-Michael-${version}-linux-x86_64.${ext}']) {
     assert.ok(builder.includes(`artifactName: ${name}`), name);
@@ -52,8 +52,8 @@ test('updates come from this repo, with installers named for this app', () => {
 });
 
 test('fetched content comes from this repo', () => {
-  assert.match(read('src/main/hero.ts'), /raw\.githubusercontent\.com\/agentvivekkumar\/dontbemichael\/main\/docs\/hero\.json/);
-  assert.match(read('src/main/modelCatalog.ts'), /raw\.githubusercontent\.com\/agentvivekkumar\/dontbemichael\/main\/docs\/model-catalog\.json/);
+  assert.match(read('src/main/hero.ts'), /raw\.githubusercontent\.com\/pupontech\/dontbemichael\/main\/docs\/hero\.json/);
+  assert.match(read('src/main/modelCatalog.ts'), /raw\.githubusercontent\.com\/pupontech\/dontbemichael\/main\/docs\/model-catalog\.json/);
   assert.ok(fs.existsSync(path.join(root, 'docs/hero.json')) && fs.existsSync(path.join(root, 'docs/model-catalog.json')));
 });
 

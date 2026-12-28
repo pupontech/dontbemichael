@@ -14,8 +14,9 @@ export const SHOW_DEV_TOOLS = false;
  *  the repo owners can fix in code are filed to GitHub, always on with no
  *  switch (owner D14) and separate from any usage stats (owner, eng D1);
  *  DO_NOT_TRACK still stops sending. Off turns off detection, the local file
- *  and sending in a release (R9); revoking the key stops sending at once. */
-export const AUTO_FAILURE_REPORTS = true;
+ *  and sending in a release (R9). Off in this fork, whose sender is also
+ *  deleted (FORK.md). */
+export const AUTO_FAILURE_REPORTS = false;
 
 /** The red close button on a team member's panel.
  *  It stopped the agent mid-task and archived it, with no button to bring it
@@ -91,3 +92,8 @@ export const SHOW_GOOGLE = true;
  *  or the owner with the messages it answers, and sends back one that skips a
  *  part. Off restores today's send paths; the house rule text stays. */
 export const REPLY_CHECK = true;
+
+/** Get featured: a case study of this office emailed to the original app's
+ *  makers for their website. Off in this fork (FORK.md): no button, no
+ *  invitation, and main refuses to send one. */
+export const SHOW_CASE_STUDY = false;

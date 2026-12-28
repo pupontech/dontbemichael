@@ -110,7 +110,7 @@ test('the publish step copies only the gated files from both build legs, with on
   assert.equal(fs.readFileSync(path.join(base, 'clean', 'SHA256SUMS.txt'), 'utf8'), 'aaa  Dont-Be-Michael-0.1.1-mac-universal.dmg\nbbb  Dont-Be-Michael-0.1.1-mac-universal.zip\n');
   assert.equal(fs.readFileSync(path.join(base, 'clean-notes.md'), 'utf8'), 'Mac\nLinux will follow.\n');
 
-  fs.appendFileSync(notes, 'https://github.com/agentvivekkumar/dontbemichael/releases/latest/download/Dont-Be-Michael-0.1.1-mac-universal.dmg\n');
+  fs.appendFileSync(notes, 'https://github.com/pupontech/dontbemichael/releases/latest/download/Dont-Be-Michael-0.1.1-mac-universal.dmg\n');
   const rc = run('v0.1.1-rc.1', 'rc', 'rc-notes.md');
   assert.equal(rc.status, 0, rc.stderr);
   assert.deepEqual(fs.readdirSync(path.join(base, 'rc')).sort(), [...mac, ...win, 'SHA256SUMS.txt'].sort(), 'an rc tag publishes Windows too');
@@ -133,9 +133,9 @@ test('the link check accepts a release candidate version and catches an rc name 
   t.after(() => fs.rmSync(base, { recursive: true, force: true }));
   fs.mkdirSync(path.join(base, 'tools'));
   for (const f of ['check-release-links.cjs', 'release-assets.cjs']) fs.copyFileSync(path.resolve(__dirname, '../tools', f), path.join(base, 'tools', f));
-  const md = (v) => `[\`Dont-Be-Michael-${v}-mac-universal.dmg\`](https://github.com/agentvivekkumar/dontbemichael/releases/latest/download/Dont-Be-Michael-${v}-mac-universal.dmg)\n`
-    + `<!-- windows -->\n[\`Dont-Be-Michael-${v}-win-x64-setup.exe\`](https://github.com/agentvivekkumar/dontbemichael/releases/download/v${v}/Dont-Be-Michael-${v}-win-x64-setup.exe)\n<!-- /windows -->\n`
-    + `[Source code](https://github.com/agentvivekkumar/dontbemichael/archive/refs/tags/v${v}.zip)\n`;
+  const md = (v) => `[\`Dont-Be-Michael-${v}-mac-universal.dmg\`](https://github.com/pupontech/dontbemichael/releases/latest/download/Dont-Be-Michael-${v}-mac-universal.dmg)\n`
+    + `<!-- windows -->\n[\`Dont-Be-Michael-${v}-win-x64-setup.exe\`](https://github.com/pupontech/dontbemichael/releases/download/v${v}/Dont-Be-Michael-${v}-win-x64-setup.exe)\n<!-- /windows -->\n`
+    + `[Source code](https://github.com/pupontech/dontbemichael/archive/refs/tags/v${v}.zip)\n`;
   const check = (pkgVersion, mdVersion) => {
     fs.writeFileSync(path.join(base, 'package.json'), JSON.stringify({ version: pkgVersion }));
     fs.writeFileSync(path.join(base, 'RELEASE.md'), md(mdVersion));
@@ -152,8 +152,8 @@ test('the link check accepts a release candidate version and catches an rc name 
 
 test('an rc release page links to its own tag, never to latest, and both tools read one Windows marker', () => {
   // Value: protects=the Mac link on an rc release page downloads the rc; fails_when=latest links survive on a prerelease page (latest skips prereleases, so they 404), or the link check keeps its own copy of the Windows marker and drifts; why_new=pre-landing review; seam=none
-  const latest = 'https://github.com/agentvivekkumar/dontbemichael/releases/latest/download/Dont-Be-Michael-0.1.1-rc.1-mac-universal.dmg';
-  const pinned = 'https://github.com/agentvivekkumar/dontbemichael/releases/download/v0.1.1-rc.1/Dont-Be-Michael-0.1.1-rc.1-mac-universal.dmg';
+  const latest = 'https://github.com/pupontech/dontbemichael/releases/latest/download/Dont-Be-Michael-0.1.1-rc.1-mac-universal.dmg';
+  const pinned = 'https://github.com/pupontech/dontbemichael/releases/download/v0.1.1-rc.1/Dont-Be-Michael-0.1.1-rc.1-mac-universal.dmg';
   const md = `[Mac](${latest})\n[Mac again](${latest})\n<!-- windows -->\nWindows row\n<!-- /windows -->\n`;
   assert.equal(releaseNotes(md, true, 'v0.1.1-rc.1'), `[Mac](${pinned})\n[Mac again](${pinned})\n<!-- windows -->\nWindows row\n<!-- /windows -->\n`);
   assert.equal(releaseNotes(md, false, 'v0.1.1-rc.1'), `[Mac](${pinned})\n[Mac again](${pinned})\n`);
@@ -163,5 +163,5 @@ test('an rc release page links to its own tag, never to latest, and both tools r
   const links = fs.readFileSync(path.resolve(__dirname, '../tools/check-release-links.cjs'), 'utf8');
   assert.match(links, /const \{ windowsSection, linuxSection \} = require\('\.\/release-assets\.cjs'\);/);
   assert.doesNotMatch(links, /<!-- windows -->\[/, 'no second copy of the marker pattern');
-  assert.match(links, /version\.includes\('-'\)\n\s+\? `https:\/\/github\.com\/agentvivekkumar\/dontbemichael\/releases\/download\/v\$\{version\}\/`/, 'the live check reads an rc from its tag');
+  assert.match(links, /version\.includes\('-'\)\n\s+\? `https:\/\/github\.com\/pupontech\/dontbemichael\/releases\/download\/v\$\{version\}\/`/, 'the live check reads an rc from its tag');
 });

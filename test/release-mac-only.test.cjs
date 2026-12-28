@@ -56,16 +56,16 @@ test('RELEASE.md advertises the Mac DMG, and Windows and Linux only inside their
   for (const [name, text] of [['RELEASE.md', outside], ['README.md', macReadme]]) {
     assert.doesNotMatch(text, UNSIGNED_MAC, `${name} keeps the unsigned Mac steps`);
     assert.match(text, /Click \*\*Open\*\*\./, `${name} says to click Open`);
-    assert.match(text, /signed with an Apple Developer ID and notarized by Apple/, `${name} says the app is notarized`);
+    assert.match(text, /not signed or notarized/, `${name} says this fork is not signed`);
   }
   const win = (md.match(/<!-- windows -->([\s\S]*?)<!-- \/windows -->/) ?? [])[1] ?? '';
-  assert.match(win, /`Dont-Be-Michael-[^`]+-win-x64-setup\.exe`\]\(https:\/\/github\.com\/agentvivekkumar\/dontbemichael\/releases\/download\/v/, 'tag pinned');
-  assert.match(win, /More info\*\*, check the publisher reads Vivek Kumar, then click \*\*Run anyway/, 'signed: check the publisher, and the reputation prompt still has its way past');
+  assert.match(win, /`Dont-Be-Michael-[^`]+-win-x64-setup\.exe`\]\(https:\/\/github\.com\/pupontech\/dontbemichael\/releases\/download\/v/, 'tag pinned');
+  assert.match(win, /not signed[^\n]*More info\*\*, then \*\*Run anyway/, 'says it is not signed, and how to get past the prompt');
   assert.doesNotMatch(win, /not yet signed/, 'signing is on: never say unsigned again');
   assert.match(win, /ARM PCs aren't supported/);
   const linux = [...md.matchAll(/<!-- linux -->([\s\S]*?)<!-- \/linux -->/g)].map((m) => m[1]).join('\n');
   for (const ext of ['deb', 'AppImage']) {
-    assert.match(linux, new RegExp(`\`Dont-Be-Michael-[^\`]+-linux-x86_64\\.${ext}\`\\]\\(https://github\\.com/agentvivekkumar/dontbemichael/releases/download/v`), `the ${ext} link is tag pinned`);
+    assert.match(linux, new RegExp(`\`Dont-Be-Michael-[^\`]+-linux-x86_64\\.${ext}\`\\]\\(https://github\\.com/pupontech/dontbemichael/releases/download/v`), `the ${ext} link is tag pinned`);
   }
   assert.match(linux, /does not start; use the `\.deb` there/, 'Ubuntu users are steered off the AppImage');
 });

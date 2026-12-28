@@ -17,11 +17,11 @@ const read = (p) => fs.readFileSync(path.resolve(__dirname, '..', p), 'utf8');
 
 test('one Google tile; a mailbox saved as Google Workspace still has its servers', () => {
   // Value: protects=one tile for both Google products, and saved Workspace mailboxes still save, read and send; fails_when=the second tile returns or the stored value loses its preset (mail.ts saves look up presets[provider]); why_new=list change; seam=none; no_claim=a live Gmail login (hand check)
-  assert.deepEqual(PROVIDER_ORDER, ['gmail', 'icloud', 'yahoo', 'zoho', 'other']);
+  assert.deepEqual(PROVIDER_ORDER, ['gmail', 'outlook', 'icloud', 'yahoo', 'zoho', 'other']);
   assert.deepEqual(PROVIDER_PRESETS['google-workspace'].imap, PROVIDER_PRESETS.gmail.imap, 'same servers');
   assert.deepEqual(PROVIDER_PRESETS['google-workspace'].smtp, PROVIDER_PRESETS.gmail.smtp);
   assert.ok(isGoogleProvider('gmail') && isGoogleProvider('google-workspace') && !isGoogleProvider('zoho'));
-  assert.match(read('src/main/mail.ts'), /if \(rec\.provider !== 'gmail' && rec\.provider !== 'google-workspace'\) \{/, 'Gmail files Sent itself, for both');
+  assert.match(read('src/main/mail.ts'), /if \(rec\.provider !== 'gmail' && rec\.provider !== 'google-workspace' && rec\.provider !== 'outlook'\) \{/, 'Gmail files Sent itself, for both');
 });
 
 test('rows say Gmail for gmail.com and GSuite for a company domain', () => {

@@ -17,13 +17,21 @@ import type { GoogleCapability } from './google';
 import type { QuickBooksCapability } from './quickbooks';
 import type { GitHubCapability } from './github';
 
-export type MailProvider = 'gmail' | 'google-workspace' | 'icloud' | 'yahoo' | 'zoho' | 'other';
+export type MailProvider = 'gmail' | 'google-workspace' | 'icloud' | 'yahoo' | 'zoho' | 'outlook' | 'other';
 
 export interface MailServer {
   host: string;
   port: number;
   /** true = TLS from the first byte (993 / 465); false = STARTTLS (587). */
   secure: boolean;
+}
+
+/** The app registration in Microsoft Entra an Outlook mailbox signs in through
+ *  (FORK.md): the business's own. Neither value is a secret. */
+export interface MicrosoftApp {
+  clientId: string;
+  /** The directory id, or `common` for an app open to any account. */
+  tenant: string;
 }
 
 export interface MailboxRecord {
@@ -37,7 +45,12 @@ export interface MailboxRecord {
    *  password in the secret store (`mail:<id>`). `google`: the access token of
    *  the linked Google account (`googleAccountId`), whose sign in Settings,
    *  Connections, Google holds (GS-5). */
-  auth?: 'password' | 'google';
+  auth?: 'password' | 'google' | 'microsoft';
+  /** `microsoft`: the app it signs in through. Its refresh token is the
+   *  mailbox's secret (`mail:<id>`). */
+  microsoft?: MicrosoftApp;
+  /** The account that signed in, when a shared mailbox is opened with another. */
+  microsoftAccount?: string;
   /** The Google account a signed in Gmail mailbox uses. */
   googleAccountId?: string;
   /** Set by the broker: connected, or needs the owner (MB-7). A signed in
@@ -175,15 +188,34 @@ export const PROVIDER_PRESETS: Record<Exclude<MailProvider, 'other'>, { label: s
     label: 'Zoho',
     imap: { host: 'imap.zoho.com', port: IMAPS_PORT, secure: true },
     smtp: { host: 'smtp.zoho.com', port: SMTPS_PORT, secure: true }
+  },
+  outlook: {
+    label: 'Outlook',
+    imap: { host: 'outlook.office365.com', port: IMAPS_PORT, secure: true },
+    smtp: { host: 'smtp.office365.com', port: SUBMISSION_PORT, secure: false }
   }
 };
 
-/** The service list the Add dialog shows, in order (design review 9B: no Outlook).
+/** Where a business registers its app for Outlook sign in. */
+export const ENTRA_APPS_URL = 'https://entra.microsoft.com/#view/Microsoft_AAD_RegisteredApps/ApplicationsListBlade';
+
+/** The app registration from what the owner pasted, or why it can't be one. An
+ *  empty directory id means any Microsoft account may sign in. */
+export function microsoftAppFrom(clientId: unknown, tenant: unknown): { ok: true; app: MicrosoftApp } | { ok: false; reason: string } {
+  const guid = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+  const id = typeof clientId === 'string' ? clientId.trim() : '';
+  const dir = typeof tenant === 'string' ? tenant.trim() : '';
+  if (!guid.test(id)) return { ok: false, reason: 'That is not an application id. Copy "Application (client) ID" from the app\'s Overview page.' };
+  if (dir && dir !== 'common' && !guid.test(dir)) return { ok: false, reason: 'That is not a directory id. Copy "Directory (tenant) ID" from the app\'s Overview page, or leave it empty.' };
+  return { ok: true, app: { clientId: id.toLowerCase(), tenant: dir ? dir.toLowerCase() : 'common' } };
+}
+
+/** The service list the Add dialog shows, in order (Outlook added in this fork).
  *  Gmail and Google Workspace connect the same way, so they share the one
  *  "Gmail or GSuite" tile (owner, 2026-10-26). `google-workspace` stays a valid
  *  stored provider, with its preset, for mailboxes saved before: they read,
  *  send and save exactly as before, and nothing rewrites them. */
-export const PROVIDER_ORDER: MailProvider[] = ['gmail', 'icloud', 'yahoo', 'zoho', 'other'];
+export const PROVIDER_ORDER: MailProvider[] = ['gmail', 'outlook', 'icloud', 'yahoo', 'zoho', 'other'];
 
 /** Google's two products share one set of servers. */
 export function isGoogleProvider(p: MailProvider): boolean {
@@ -246,6 +278,7 @@ export function providerForAddress(address: string): MailProvider | null {
   if (/^(icloud|me|mac)\.com$/.test(domain)) return 'icloud';
   if (/^(yahoo|ymail|rocketmail)\.[a-z.]+$/.test(domain)) return 'yahoo';
   if (/^zoho(mail)?\.[a-z.]+$/.test(domain)) return 'zoho';
+  if (isMicrosoftAddress(address)) return 'outlook';
   return null;
 }
 
@@ -258,8 +291,8 @@ export function suggestedMailboxAddress(profileEmail: string | undefined, mailbo
   return mailboxes.some((m) => m.address.trim().toLowerCase() === a.toLowerCase()) ? '' : a;
 }
 
-/** Outlook and Microsoft 365 stopped accepting app passwords for IMAP; phase 1
- *  cannot connect them (design review 9B: the test fails with this reason). */
+/** Outlook and Microsoft 365 stopped accepting app passwords for IMAP, so these
+ *  addresses sign in with Microsoft instead. */
 export function isMicrosoftAddress(address: string): boolean {
   return /@(outlook|hotmail|live|msn)\.[a-z.]+$/i.test(address.trim());
 }

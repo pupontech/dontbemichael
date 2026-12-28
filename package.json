@@ -8,10 +8,10 @@
     "node": ">=20"
   },
   "author": "Vivek Kumar",
-  "homepage": "https://github.com/agentvivekkumar/dontbemichael",
+  "homepage": "https://github.com/pupontech/dontbemichael",
   "repository": {
     "type": "git",
-    "url": "https://github.com/agentvivekkumar/dontbemichael.git"
+    "url": "https://github.com/pupontech/dontbemichael.git"
   },
   "scripts": {
     "predev": "node tools/name-dev-electron.cjs",

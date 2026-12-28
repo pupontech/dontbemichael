@@ -160,9 +160,9 @@ export function MailboxesSettings({ focus }: { focus?: { add?: boolean; seq: num
                   const losing = [...users, ...sendersFrom(config.agentCapabilities, m.id).filter((x) => current(x.agentId)).map((x) => nameOf(x.agentId))];
                   const status = statusOf(m);
                   const needsYou = status.needs;
-                  const signedIn = m.auth === 'google';
+                  const signedIn = m.auth === 'google' || m.auth === 'microsoft';
                   // How it logs in, on Google mailboxes once sign in is possible.
-                  const how = signedIn ? t('mailboxes.signedInWithGoogle') : gmailSignIn && isGoogleProvider(m.provider) ? t('mailboxes.appPassword') : '';
+                  const how = m.auth === 'microsoft' ? t('mailboxes.outlook.signedIn') : signedIn ? t('mailboxes.signedInWithGoogle') : gmailSignIn && isGoogleProvider(m.provider) ? t('mailboxes.appPassword') : '';
                   return (
                     <div key={m.id} role="listitem" style={row}>
                       <div style={{ flex: 1, minWidth: 0 }}>
@@ -215,6 +215,7 @@ export function MailboxesSettings({ focus }: { focus?: { add?: boolean; seq: num
         <AddMailboxDialog
           fix={dialog.fix}
           gmailSignIn={gmailSignIn}
+          microsoftApp={(config.mailboxes ?? []).find((m) => m.microsoft)?.microsoft}
           // The company's email from setup, when it is not a mailbox yet (owner, 2026-11-19).
           suggestedAddress={dialog.fix ? undefined : suggestedMailboxAddress(config.companyProfile?.email, config.mailboxes ?? [])}
           onClose={() => { refocus(dialog.fix ? `fix-${dialog.fix.id}` : 'add'); setDialog(null); }}

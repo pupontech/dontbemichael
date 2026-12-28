@@ -35,6 +35,7 @@ import {
   asSendingMode,
   grantPaused,
   isMicrosoftAddress,
+  type MicrosoftApp,
   mxPointsToMicrosoft,
   mailboxHolder,
   mailAccess,
@@ -395,7 +396,10 @@ export interface OrganizedMove {
 
 /** How a mailbox logs in: an app password over IMAP and SMTP, or a signed in
  *  mailbox's Google access token through the Gmail API. */
-export type MailSecret = string | { accessToken: string };
+export type MailSecret = string | { accessToken: string } | MicrosoftSecret;
+/** A Microsoft access token, for IMAP and SMTP (XOAUTH2). A name of its own, so
+ *  it is never taken for a Google token and sent to the Gmail API. */
+export interface MicrosoftSecret { microsoftToken: string }
 
 export interface MailDeps {
   getConfig(): MailAccessConfig;
@@ -408,8 +412,8 @@ export interface MailDeps {
   forgetAccessToken?(mailboxId: string): void;
   /** MB-7: record connected / needs-attention on the mailbox. */
   markStatus(mailboxId: string, status: 'connected' | 'needs-attention', reason?: string): void;
-  createImap?(server: MailServer, user: string, pass: string): ImapLike;
-  createSmtp?(server: MailServer, user: string, pass: string): SmtpLike;
+  createImap?(server: MailServer, user: string, pass: string | MicrosoftSecret): ImapLike;
+  createSmtp?(server: MailServer, user: string, pass: string | MicrosoftSecret): SmtpLike;
   /** The Gmail API's network and its waits between tries. Injected by tests. */
   gmail?: { fetchImpl?: typeof fetch; wait?: (ms: number) => Promise<void>; now?: () => number };
   /** MX lookup for the Microsoft 365 check (issue 39). Injected so tests run offline. */
@@ -451,29 +455,54 @@ const HANDLED_AFTER_OFF = 'The team dealt with these while this mailbox kept mai
 
 /** ImapFlow's options for a server. It refuses doSTARTTLS next to secure, so
  *  it is set only for a STARTTLS server. */
-export function imapOptions(server: MailServer, user: string, pass: string) {
+export function imapOptions(server: MailServer, user: string, pass: string | MicrosoftSecret) {
   return {
     host: server.host, port: server.port, secure: server.secure, ...(server.secure ? {} : { doSTARTTLS: true }),
-    auth: { user, pass },
+    auth: typeof pass === 'string' ? { user, pass } : { user, accessToken: pass.microsoftToken },
     logger: false as const, connectionTimeout: 15_000, greetingTimeout: 15_000, socketTimeout: 60_000
   };
 }
 
 /** nodemailer's options for a server. */
-export function smtpOptions(server: MailServer, user: string, pass: string) {
+export function smtpOptions(server: MailServer, user: string, pass: string | MicrosoftSecret) {
   return {
     host: server.host, port: server.port, secure: server.secure, requireTLS: !server.secure,
-    auth: { user, pass },
+    auth: typeof pass === 'string' ? { user, pass } : { type: 'OAuth2' as const, user, accessToken: pass.microsoftToken },
     connectionTimeout: 15_000, greetingTimeout: 15_000, socketTimeout: 45_000
   };
 }
 
-function defaultImap(server: MailServer, user: string, pass: string): ImapLike {
+function defaultImap(server: MailServer, user: string, pass: string | MicrosoftSecret): ImapLike {
   return new ImapFlow(imapOptions(server, user, pass)) as unknown as ImapLike;
 }
 
-function defaultSmtp(server: MailServer, user: string, pass: string): SmtpLike {
+function defaultSmtp(server: MailServer, user: string, pass: string | MicrosoftSecret): SmtpLike {
   return nodemailer.createTransport(smtpOptions(server, user, pass)) as unknown as SmtpLike;
+}
+
+/** Words for an Outlook mailbox tried with a password. */
+export const USE_MICROSOFT_SIGN_IN = 'Outlook and Microsoft 365 mailboxes do not accept app passwords. Choose Outlook and sign in with Microsoft.';
+export const MICROSOFT_MAIL_REFUSED = 'Microsoft no longer accepts this sign in. Sign in again.';
+export const MICROSOFT_NO_ACCESS = 'Microsoft signed you in, but that account cannot open this mailbox. Check that IMAP is on for the mailbox and, for a shared mailbox, that the account has Full Access.';
+export const MICROSOFT_SMTP_OFF = 'Microsoft 365 has sending by apps (SMTP AUTH) turned off for this mailbox. The admin turns it on in the Microsoft 365 admin center, under Users, the user, Mail, Manage email apps, Authenticated SMTP.';
+
+/** A Microsoft login failure in the owner's words. Anything that is not about
+ *  the login comes back as it was, with its code, for the usual handling. */
+export function microsoftMailError(e: unknown): unknown {
+  if (e instanceof MailError) return e;
+  const err = e as { responseText?: string; response?: string; message?: string };
+  const text = `${err?.responseText ?? ''} ${err?.response ?? ''} ${err?.message ?? ''}`;
+  if (/SmtpClientAuthentication is disabled/i.test(text)) return new MailError('provider-blocked', MICROSOFT_SMTP_OFF);
+  // Security defaults, Conditional Access and other blocks share this code.
+  if (/5\.7\.139/.test(text)) return new MailError('provider-blocked', `Microsoft 365 blocked this sign in, so the admin has to allow it. Microsoft said: ${(err.response ?? err.message ?? '').slice(0, 200)}`);
+  if (/\b454[ -]4\.7\.0\b/.test(text)) return new MailError('network', 'Microsoft could not check the sign in just now. Try again in a moment.');
+  if (/authenticated but not connected/i.test(text)) return new MailError('provider-blocked', MICROSOFT_NO_ACCESS);
+  return classifyMailError(e).kind === 'auth' ? new MailError('auth', MICROSOFT_MAIL_REFUSED) : e;
+}
+
+/** Runs a client's login step with Microsoft's failures reworded. */
+function rewordMicrosoft<A extends unknown[], R>(fn: (...a: A) => Promise<R>): (...a: A) => Promise<R> {
+  return async (...a) => { try { return await fn(...a); } catch (e) { throw microsoftMailError(e); } };
 }
 
 /** Words for a signed in mailbox Google stopped accepting. */
@@ -493,7 +522,7 @@ function gmailError(e: GmailApiError): MailError {
     case 'admin-off': return new MailError('provider-blocked', GMAIL_ADMIN_OFF);
     case 'no-mailbox': return new MailError('provider-blocked', 'This Google account has no Gmail mailbox.');
     // The app's own Google project, so signing in again would change nothing.
-    case 'api-off': return new MailError('unsupported', 'This version of the app cannot reach Gmail. Signing in again does not help; update the app from dontbemichael.com.');
+    case 'api-off': return new MailError('unsupported', 'This version of the app cannot reach Gmail. Signing in again does not help; update the app from github.com/pupontech/dontbemichael.');
     case 'limited': return new MailError('network', 'Gmail asked the app to slow down. Try again in a few minutes.');
     case 'network': return new MailError('network', "Couldn't reach Gmail. Check your connection and try again.");
     case 'closed': return new MailError('network', 'The mailbox connection was closed. Try again.');
@@ -661,12 +690,21 @@ export class MailService {
     // process on an unhandled rejection (seen on the Windows runner, 0.3.5 ship).
     // A failure that matters still rejects the command that was waiting on it.
     this.createImap = (server, user, pass) => {
-      if (typeof pass !== 'string') return this.gmailClient(user, pass);
+      if (typeof pass !== 'string' && 'accessToken' in pass) return this.gmailClient(user, pass);
       const client = createImap(server, user, pass);
       client.on?.('error', () => { /* reported through the command that failed */ });
+      if (typeof pass !== 'string') client.connect = rewordMicrosoft(client.connect.bind(client));
       return client;
     };
-    this.createSmtp = deps.createSmtp ?? defaultSmtp;
+    const createSmtp = deps.createSmtp ?? defaultSmtp;
+    this.createSmtp = (server, user, pass) => {
+      const smtp = createSmtp(server, user, pass);
+      if (typeof pass !== 'string') {
+        smtp.sendMail = rewordMicrosoft(smtp.sendMail.bind(smtp));
+        if (smtp.verify) smtp.verify = rewordMicrosoft(smtp.verify.bind(smtp));
+      }
+      return smtp;
+    };
     this.resolveMx = deps.resolveMx ?? resolveMx;
     this.loadJournal();
   }
@@ -744,6 +782,8 @@ export class MailService {
   }
 
   private password(id: string): string {
+    // Its secret is a refresh token, which goes to Microsoft's sign in only.
+    if (this.record(id).auth === 'microsoft') throw new MailError('auth', MICROSOFT_MAIL_REFUSED);
     const pass = this.deps.getPassword(id);
     if (!pass) throw new MailError('auth', 'This mailbox has no saved password. Fix it in Settings.');
     return pass;
@@ -752,8 +792,13 @@ export class MailService {
   /** How a mailbox logs in now: its app password, or for a signed in mailbox
    *  a Google access token good for `minValidMs` and when to stop using it. */
   private async secret(rec: MailboxRecord, minValidMs = TOKEN_MIN_VALID_MS): Promise<{ secret: MailSecret; retireAt?: number }> {
+    if (rec.auth === 'microsoft') {
+      if (!this.deps.getAccessToken) throw new MailError('auth', MICROSOFT_MAIL_REFUSED);
+      const t = await this.deps.getAccessToken(rec.id, minValidMs);
+      return { secret: { microsoftToken: t.token }, retireAt: t.expiresAt - TOKEN_RETIRE_EARLY_MS };
+    }
     if (rec.auth !== 'google') return { secret: this.password(rec.id) };
-    if (!this.deps.getAccessToken) throw new MailError('auth', 'This build cannot use a mailbox signed in with Google. Update the app from dontbemichael.com.');
+    if (!this.deps.getAccessToken) throw new MailError('auth', 'This build cannot use a mailbox signed in with Google. Update the app from github.com/pupontech/dontbemichael.');
     const t = await this.deps.getAccessToken(rec.id, minValidMs);
     return { secret: { accessToken: t.token }, retireAt: t.expiresAt - TOKEN_RETIRE_EARLY_MS };
   }
@@ -762,7 +807,7 @@ export class MailService {
    *  so one more try gets a new one before the mailbox is marked. */
   private forgetToken(id: string): boolean {
     const rec = (this.deps.getConfig().mailboxes ?? []).find((m) => m.id === id);
-    if (rec?.auth !== 'google' || !this.deps.forgetAccessToken) return false;
+    if ((rec?.auth !== 'google' && rec?.auth !== 'microsoft') || !this.deps.forgetAccessToken) return false;
     try { this.deps.forgetAccessToken(id); } catch { /* best-effort */ }
     return true;
   }
@@ -793,7 +838,7 @@ export class MailService {
     const rec = this.record(id);
     let pass: MailSecret;
     let retireAt: number | undefined;
-    if (rec.auth === 'google') {
+    if (rec.auth === 'google' || rec.auth === 'microsoft') {
       ({ secret: pass, retireAt } = await this.secret(rec));
       // Another call may have opened the mailbox while the token came.
       if (this.boxes.has(id)) return this.imap(id);
@@ -1952,10 +1997,19 @@ export class MailService {
     const rec = this.record(id);
     const messageId = MailService.newMessageId(rec.address);
     const msg = await this.compose(id, rec.address, input, messageId);
+    // Fetched before the last check below, so nothing waits between it and the send.
+    let token: MicrosoftSecret | undefined;
+    if (rec.auth === 'microsoft') {
+      try { token = (await this.secret(rec, CALL_TIMEOUT_MS + sendTimeoutFor(input))).secret as MicrosoftSecret; } catch (e) {
+        const err = classifyMailError(e);
+        this.note(id, err);
+        throw new MailError(err.kind, `Not sent. ${err.message}`);
+      }
+    }
     const stop = beforeSmtp?.();
     if (stop) throw new MailError('refused', `Not sent. ${stop}`);
     let smtp: SmtpLike;
-    try { smtp = this.createSmtp(rec.smtp, rec.address, this.password(id)); } catch (e) {
+    try { smtp = this.createSmtp(rec.smtp, rec.address, token ?? this.password(id)); } catch (e) {
       const err = classifyMailError(e);
       this.note(id, err);
       throw new MailError(err.kind, `Not sent. ${err.message}`);
@@ -1966,7 +2020,15 @@ export class MailService {
       // leads to a second copy. If that can't be saved, nothing goes out.
       this.pending.set(key, { at: now, messageId });
       if (!this.saveJournal()) throw new MailError('unknown', 'The app could not record this send before sending it. Try again in a moment.');
-      await withTimeout(smtp.sendMail(msg), sendTimeoutFor(input), 'Sending');
+      try { await withTimeout(smtp.sendMail(msg), sendTimeoutFor(input), 'Sending'); } catch (e) {
+        // A refused token is refused before the email is handed over: one more
+        // try with a new one, as reading does, before the mailbox is marked.
+        if (!token || !(e instanceof MailError) || e.kind !== 'auth' || !this.forgetToken(id)) throw e;
+        const fresh = (await this.secret(rec, CALL_TIMEOUT_MS + sendTimeoutFor(input))).secret as MicrosoftSecret;
+        smtp.close?.();
+        smtp = this.createSmtp(rec.smtp, rec.address, fresh);
+        await withTimeout(smtp.sendMail(msg), sendTimeoutFor(input), 'Sending');
+      }
     } catch (e) {
       const err = classifyMailError(e);
       if (err.kind === 'timeout' || err.kind === 'network') {
@@ -1990,8 +2052,8 @@ export class MailService {
     } finally { smtp.close?.(); }
     this.note(id);
     this.recordSent(key, now, messageId);
-    // Gmail files sent mail itself; other services need the copy appended.
-    if (rec.provider !== 'gmail' && rec.provider !== 'google-workspace') {
+    // Gmail and Outlook file sent mail themselves; other services need the copy appended.
+    if (rec.provider !== 'gmail' && rec.provider !== 'google-workspace' && rec.provider !== 'outlook') {
       const raw = await MailService.build(msg).catch(() => null);
       // Only what is left of the send's own time, so a big email's copy never
       // carries the call past md-mail's three minutes (it is best-effort).
@@ -2006,7 +2068,7 @@ export class MailService {
   private async gmailForSend(rec: MailboxRecord, limitMs: number): Promise<GmailApiClient> {
     for (let attempt = 0; ; attempt++) {
       const { secret } = await this.secret(rec, 2 * limitMs + CALL_TIMEOUT_MS);
-      if (typeof secret === 'string') throw new MailError('refused', 'This mailbox changed its sign in. Try again.');
+      if (typeof secret === 'string' || !('accessToken' in secret)) throw new MailError('refused', 'This mailbox changed its sign in. Try again.');
       const client = this.gmailClient(rec.address, secret);
       try {
         await withTimeout(client.connect(), CALL_TIMEOUT_MS, 'Connecting to Gmail');
@@ -2169,7 +2231,7 @@ export class MailService {
       const status = mailboxNeedsAttention(cfg, m);
       if (status.needs) return { id: m.id, address: m.address, canSend: false, reason: status.reason || 'This mailbox needs attention in Settings.' };
       // A signed in mailbox sends with its Google account's token, not a password.
-      if (m.auth === 'google') return { id: m.id, address: m.address, canSend: !!this.deps.getAccessToken, ...(this.deps.getAccessToken ? {} : { reason: 'This build cannot use a mailbox signed in with Google. Update the app from dontbemichael.com.' }) };
+      if (m.auth === 'google') return { id: m.id, address: m.address, canSend: !!this.deps.getAccessToken, ...(this.deps.getAccessToken ? {} : { reason: 'This build cannot use a mailbox signed in with Google. Update the app from github.com/pupontech/dontbemichael.' }) };
       if (!this.deps.getPassword(m.id)) return { id: m.id, address: m.address, canSend: false, reason: 'This mailbox has no saved password. Fix it in Settings.' };
       return { id: m.id, address: m.address, canSend: true };
     });
@@ -2255,15 +2317,16 @@ export class MailService {
   /** Settings "Test and save": log in to IMAP and SMTP with the given password,
    *  or to the Gmail API with a Google token, before anything is stored. */
   async test(rec: Pick<MailboxRecord, 'address' | 'imap' | 'smtp'>, password: MailSecret): Promise<{ ok: true } | { ok: false; kind: MailErrorKind; reason: string }> {
-    if (isMicrosoftAddress(rec.address)) {
-      return { ok: false, kind: 'unsupported', reason: 'Outlook and Microsoft 365 mailboxes stopped accepting app passwords, so they cannot be connected yet.' };
+    const byPassword = typeof password === 'string';
+    if (byPassword && isMicrosoftAddress(rec.address)) {
+      return { ok: false, kind: 'unsupported', reason: USE_MICROSOFT_SIGN_IN };
     }
     // Issue 39: most small businesses on Microsoft 365 use their own domain,
     // so the address check never fires. Look at the domain MX records. Any
     // lookup failure falls through to the normal IMAP test, so a working
     // mailbox is never blocked by DNS.
-    if (await this.domainUsesMicrosoft365(rec.address)) {
-      return { ok: false, kind: 'unsupported', reason: 'Outlook and Microsoft 365 mailboxes stopped accepting app passwords, so they cannot be connected yet.' };
+    if (byPassword && await this.domainUsesMicrosoft365(rec.address)) {
+      return { ok: false, kind: 'unsupported', reason: USE_MICROSOFT_SIGN_IN };
     }
     const client = this.createImap(rec.imap, rec.address, password);
     try {
@@ -2275,7 +2338,7 @@ export class MailService {
       return { ok: false, kind: err.kind, reason: err.message };
     }
     // The Gmail API reads and sends with the one permission just checked.
-    if (typeof password !== 'string') return { ok: true };
+    if (typeof password !== 'string' && 'accessToken' in password) return { ok: true };
     const smtp = this.createSmtp(rec.smtp, rec.address, password);
     try {
       if (smtp.verify) await withTimeout(smtp.verify(), CALL_TIMEOUT_MS, 'Checking outgoing mail');
@@ -3291,6 +3354,57 @@ export async function saveGmailSignIn(
   if (prior && prior.auth !== 'google' && admin.deleteSecret(secretRefForMailbox(id)) === false) {
     console.error('[mail] switched to Google sign in, but the old app password could not be deleted:', id);
   }
+  svc.close(id); // the old login must not be reused
+  return { ok: true, record };
+}
+
+/** An Outlook or Microsoft 365 mailbox through Sign in with Microsoft (FORK.md).
+ *  Tested over IMAP and SMTP before anything is kept. The account that signs in
+ *  may be another than the address: that is how a shared mailbox is opened, and
+ *  Microsoft refuses the login when the account has no access to it. */
+export async function saveMicrosoftSignIn(
+  svc: MailService,
+  admin: MailAdminDeps,
+  prime: (mailboxId: string, token: string, expiresIn: number) => void,
+  preset: { imap: MailServer; smtp: MailServer },
+  input: { id?: string; address: string; app: MicrosoftApp },
+  got: { account: string; accessToken: string; refreshToken: string; expiresIn: number }
+): Promise<{ ok: true; record: MailboxRecord } | { ok: false; kind: MailErrorKind | 'invalid'; reason: string }> {
+  const address = input.address.trim();
+  const existing = admin.getConfig().mailboxes ?? [];
+  const fixing = input.id ? existing.find((m) => m.id === input.id) : undefined;
+  if (input.id && !fixing) return { ok: false, kind: 'invalid', reason: 'That mailbox was removed. Add it again.' };
+  if (fixing && fixing.address.toLowerCase() !== address.toLowerCase()) return { ok: false, kind: 'invalid', reason: `This mailbox is ${fixing.address}. Sign in for that address.` };
+  if (existing.some((m) => m.address.toLowerCase() === address.toLowerCase() && m.id !== fixing?.id)) {
+    return { ok: false, kind: 'invalid', reason: `${address} is already connected.` };
+  }
+  if (admin.canStoreSecrets && !admin.canStoreSecrets()) return { ok: false, kind: 'unsupported', reason: cannotStoreReason() };
+  const tested = await svc.test({ address, imap: preset.imap, smtp: preset.smtp }, { microsoftToken: got.accessToken });
+  if (!tested.ok) {
+    const other = got.account && got.account.toLowerCase() !== address.toLowerCase();
+    // The sign in itself just worked, so signing in again would not help.
+    if (tested.kind === 'auth') tested.reason = tested.reason.replace(MICROSOFT_MAIL_REFUSED, MICROSOFT_NO_ACCESS);
+    return { ok: false, kind: tested.kind, reason: other ? `You signed in as ${got.account}. ${tested.reason}` : tested.reason };
+  }
+  // Read again: the test took a while, and the config may have changed.
+  const list = admin.getConfig().mailboxes ?? [];
+  const prior = fixing ? list.find((m) => m.id === fixing.id) : undefined;
+  if (fixing && !prior) return { ok: false, kind: 'invalid', reason: 'That mailbox was removed. Add it again.' };
+  const id = prior ? prior.id : mailboxIdFor(address, list.map((m) => m.id));
+  const stored = admin.setSecret(secretRefForMailbox(id), got.refreshToken);
+  if (!stored.ok) {
+    console.error('[mail] Microsoft sign in not stored:', id, stored.error);
+    return { ok: false, kind: 'unknown', reason: storeFailedReason(admin, stored.error) };
+  }
+  const now = Date.now();
+  const record: MailboxRecord = {
+    id, address, provider: 'outlook', imap: preset.imap, smtp: preset.smtp, auth: 'microsoft', microsoft: input.app,
+    ...(got.account ? { microsoftAccount: got.account } : {}), status: 'connected',
+    ...(prior?.keepInInbox ? { keepInInbox: true } : {}), ...(prior?.keptMailBefore ? { keptMailBefore: true } : {}),
+    createdAt: prior?.createdAt ?? now, updatedAt: now
+  };
+  admin.saveConfig({ mailboxes: prior ? list.map((m) => (m.id === id ? record : m)) : [...list, record] });
+  prime(id, got.accessToken, got.expiresIn);
   svc.close(id); // the old login must not be reused
   return { ok: true, record };
 }

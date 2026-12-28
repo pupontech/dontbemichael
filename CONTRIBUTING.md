@@ -56,7 +56,7 @@ much cheaper than finding out in review.
 ### Prerequisites
 
 - **macOS, Windows, or Linux** to build and run from source. Releases on the
-  [releases page](https://github.com/agentvivekkumar/dontbemichael/releases/latest)
+  [releases page](https://github.com/pupontech/dontbemichael/releases/latest)
   are for Mac, Windows 11 (x64) and Linux (x86_64: a `.deb` for Ubuntu and
   Debian, an AppImage for other distributions). Mac releases are signed and
   notarized; Windows releases are signed.
@@ -153,7 +153,7 @@ negotiate, and every one of them is cheaper to avoid than to fix in review:
 - **Wholesale reformatting** of files, or a diff where the real change is buried
   in whitespace and import reordering.
 - **A rewrite nobody asked for.** Large architectural changes need an issue or a
-  [discussion](https://github.com/agentvivekkumar/dontbemichael/discussions) with
+  [discussion](https://github.com/pupontech/dontbemichael/discussions) with
   agreement **before** you write the code. We would rather say no to a paragraph
   than to a week of your work.
 - **Generated or unattributed content** — art that isn't yours or compatibly
@@ -184,7 +184,7 @@ the module by module layout, and the design system.
 
 ## Good first areas
 
-Issues labelled [good first issue](https://github.com/agentvivekkumar/dontbemichael/labels/good%20first%20issue) are small and ready to pick up: comment on one before you start, so two people do not take the same one. Beyond those:
+Issues labelled [good first issue](https://github.com/pupontech/dontbemichael/labels/good%20first%20issue) are small and ready to pick up: comment on one before you start, so two people do not take the same one. Beyond those:
 
 - **More life from real events.** Real Claude Code hook events drive the studio
   (`src/renderer/src/scene/studio/life.tsx`); the synthetic loop in

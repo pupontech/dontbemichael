@@ -145,7 +145,4 @@ test('the app samples memory and hands it to both reports', () => {
   assert.match(index, /memorySampler\.start\(\);/);
   assert.match(index, /memory: \(\) => memorySampler\.context\(\),/);
   assert.match(index, /fingerprints: failures\.recentFingerprints\(\),\n\s+memory: memorySampler\.line\(\)/);
-  // The privacy page lists every new field.
-  const telemetry = read('TELEMETRY.md');
-  for (const k of ['memApp', 'members', 'memMembers', 'memMemberMax', 'memHelpers', 'memPeak', 'ram']) assert.match(telemetry, new RegExp(`context\\.${k}\\b`));
 });

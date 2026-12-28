@@ -14,6 +14,7 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
+import { SHOW_CASE_STUDY } from '@shared/buildFeatures';
 import type { PulseView as PulseData, SavedChange } from '@shared/pulseView';
 import type { Advice, AdviceKind, EarlyWatch } from '@shared/teamAdvice';
 import type { LearnedNote } from '@shared/teamLearning';
@@ -876,14 +877,14 @@ export function PulseView() {
         </span>
         <span style={{ flex: 1 }} />
         {view?.collectingSince && <span style={{ fontSize: 11, color: 'var(--cth-ink-3)' }}>{t('pulse.collectingSince', { day: fmtDay(view.collectingSince) })}</span>}
-        <span style={{ display: 'inline-flex', gap: 6, alignItems: 'center' }}>
+        {SHOW_CASE_STUDY && <span style={{ display: 'inline-flex', gap: 6, alignItems: 'center' }}>
           <PixelButton size="md" variant="secondary" disabled={casePrep === 'preparing'} onClick={() => void startCase()}>
             {casePrep === 'preparing' ? t('caseStudy.preparing') : casePrep === 'ready' ? t('caseStudy.viewReady') : t('caseStudy.getFeatured')}
           </PixelButton>
           <InfoTip text={casePrep === 'preparing' ? t('caseStudy.preparingNotice') : t('caseStudy.getFeaturedTip')} align="end" />
-        </span>
+        </span>}
       </div>
-      {view?.caseStudyInvite && !inviteGone && (
+      {SHOW_CASE_STUDY && view?.caseStudyInvite && !inviteGone && (
         <div role="region" aria-label={t('caseStudy.getFeatured')} style={{ display: 'flex', alignItems: 'center', gap: 14, background: 'var(--cth-card)', border: '1px solid var(--cth-line)', borderRadius: 'var(--cth-r-xl)', boxShadow: 'var(--cth-shadow-md)', padding: '12px 14px' }}>
           <span aria-hidden style={{ width: 34, height: 34, borderRadius: 10, background: 'var(--cth-indigo-soft)', display: 'grid', placeItems: 'center', flex: 'none' }}><Icon name="file" size={1.125} style={{ color: 'var(--cth-indigo-text)' }} /></span>
           <div style={{ flex: 1, minWidth: 0 }}>

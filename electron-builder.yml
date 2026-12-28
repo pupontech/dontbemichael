@@ -1,5 +1,5 @@
 # Reverse DNS of this project's own home (was the upstream project's domain).
-appId: io.github.agentvivekkumar.dontbemichael
+appId: io.github.pupontech.dontbemichael
 productName: "Don't Be Michael"
 copyright: Copyright © 2026 Vivek Kumar
 
@@ -9,7 +9,7 @@ copyright: Copyright © 2026 Vivek Kumar
 # knows which repo to poll.
 publish:
   provider: github
-  owner: agentvivekkumar
+  owner: pupontech
   repo: dontbemichael
 
 # Bake the update toast's "What's new" list straight into latest*.yml.

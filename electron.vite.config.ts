@@ -3,7 +3,6 @@ import { loadEnv } from 'vite';
 import react from '@vitejs/plugin-react';
 import { resolve, dirname } from 'node:path';
 import { readFileSync, copyFileSync, mkdirSync, statSync } from 'node:fs';
-import { countKeyForBuild } from './src/shared/officeCount';
 
 // Single source of truth for the displayed app version: package.json.
 const pkg = JSON.parse(readFileSync(resolve(__dirname, 'package.json'), 'utf-8'));
@@ -16,15 +15,6 @@ const googleEnv = loadEnv('', __dirname, ['GOOGLE_', 'GMAIL_']);
 // Main-process only build-time values.
 const defineMain = {
   ...define,
-  // Automatic failure reports (docs/designs/auto-report-failures.md): a key that
-  // can write issues in the private reports repo only. Release CI injects it;
-  // local and forked builds get '' and never send.
-  __REPORT_KEY__: JSON.stringify(process.env.FAILURE_REPORT_KEY ?? ''),
-  // Which businesses run the office (docs/designs/which-businesses-run-the-office.md):
-  // the PostHog project key, write only. The build refuses any other kind of
-  // key, and a tagged release (REQUIRE_OFFICE_COUNT_KEY=1) refuses to build
-  // without one. Local and forked builds get '' and never send.
-  __OFFICE_COUNT_KEY__: JSON.stringify(countKeyForBuild(process.env.OFFICE_COUNT_KEY, process.env.REQUIRE_OFFICE_COUNT_KEY === '1')),
   // Google sign-in (docs/designs/google-workspace.md): the project's desktop
   // Google key. Release CI injects it from repository secrets; a developer may
   // put their own in a git-ignored .env. Without it Google shows as unavailable.

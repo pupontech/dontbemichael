@@ -31,11 +31,16 @@ runs on your computer.
 
 <br>
 
-**[Download for Mac](https://github.com/agentvivekkumar/dontbemichael/releases/latest)** · **[Download for Windows](https://github.com/agentvivekkumar/dontbemichael/releases/latest)** · **[Download for Linux](https://github.com/agentvivekkumar/dontbemichael/releases/latest)**
+**[Download for Mac](https://github.com/pupontech/dontbemichael/releases/latest)** · **[Download for Windows](https://github.com/pupontech/dontbemichael/releases/latest)** · **[Download for Linux](https://github.com/pupontech/dontbemichael/releases/latest)**
 
 </div>
 
 ---
+
+> [!IMPORTANT]
+> **This is a fork, not the official app.** It reports nothing to the makers and adds Outlook and Microsoft 365
+> mailboxes. Its installers are not signed. It is based on
+> [Don't Be Michael](https://github.com/agentvivekkumar/dontbemichael) by Vivek Kumar. See [FORK.md](./FORK.md).
 
 > [!NOTE]
 > **Talk to Michael. Let the office do the rest.**
@@ -139,7 +144,7 @@ business runs on, and each team member works from the one that matches its job.
 - **You hear when it breaks.** If a provider stops accepting the password, the mailbox shows
   "needs you" and Michael asks you to fix it once, on the Needs you board.
 
-Outlook and Microsoft 365 are not supported yet. The Gmail and Calendar connected to your Claude
+Outlook and Microsoft 365 mailboxes connect through Sign in with Microsoft ([FORK.md](./FORK.md)). The Gmail and Calendar connected to your Claude
 account are separate: they are listed under Claude connectors in Settings, off until you turn them
 on and give them to a team member. A mailbox reaches mail only: Google Calendar and Drive on any
 Google account come through Sign in with Google in Settings, Connections, Google.
@@ -302,26 +307,25 @@ and signs you in where you can see it, or takes an Anthropic API key instead.
 
 **On a Mac**
 
-1. Download the `.dmg` from the [latest release](https://github.com/agentvivekkumar/dontbemichael/releases/latest).
+1. Download the `.dmg` from the [latest release](https://github.com/pupontech/dontbemichael/releases/latest).
 2. Open it and drag **Don't Be Michael** into your Applications folder.
 3. Open it from Applications. The first time, macOS asks if you're sure you want to open an app
    downloaded from the internet. Click **Open**.
 
-You only do step 3 once. The app is signed with an Apple Developer ID and notarized by Apple.
+You only do step 3 once. This fork's Mac app is not signed or notarized.
 Setup takes it from there.
 
 **On Windows 11**
 
-1. Download the file ending in `-win-x64-setup.exe` from the same [latest release](https://github.com/agentvivekkumar/dontbemichael/releases/latest).
-2. Open it. The installer is signed by Vivek Kumar. While Windows is still getting to know a new
-   signature, it may say **Windows protected your PC**: click **More info**, check the publisher
-   reads Vivek Kumar, then click **Run anyway**.
+1. Download the file ending in `-win-x64-setup.exe` from the same [latest release](https://github.com/pupontech/dontbemichael/releases/latest).
+2. Open it. This fork's installer is not signed, so Windows may say **Windows protected your PC**:
+   click **More info**, then **Run anyway**.
 
 You only do step 2 once. It runs on Windows 11 PCs with x64 processors; ARM PCs aren't supported.
 
 **On Linux**
 
-1. From the same [latest release](https://github.com/agentvivekkumar/dontbemichael/releases/latest),
+1. From the same [latest release](https://github.com/pupontech/dontbemichael/releases/latest),
    download the file ending in `-linux-x86_64.deb` for Ubuntu or Debian, or the one ending in
    `-linux-x86_64.AppImage` for other distributions.
 2. Open the `.deb` with your software installer, or run `sudo apt install ./` followed by its file
@@ -343,27 +347,9 @@ later the AppImage does not start; use the `.deb` there.
   choices in Settings, Research & privacy, and always passwords, card, bank and ID numbers,
   and their answers are cleaned of instructions before your team reads them. They see none of your
   files, and they are off until you turn them on. On Windows, they can still reach your office files.
-  The app itself reaches the web only for these: when you start your case study, it
-  reads your logo from your own website; as you type a street address, it asks OpenStreetMap (Photon) for matching
-  addresses, sending only what you typed in that field; once a week it sends the record of which
-  businesses run the office (below); and it files failure reports and checks for updates.
-- **A case study, only if you send it.** Pulse can build a case study page of your office for
-  our website. It goes out only when you press Send, from your own mailbox, after you agree we may
-  publish it and take it down if you ask. See [`TELEMETRY.md`](./TELEMETRY.md#case-studies-you-send-us).
-- **Which businesses run the office.** Don't Be Michael is 100% free. To justify the investment we
-  need to see interest and impact, so once a week the app tells us your business name, website,
-  city, state, country, kind of business, industry and what you do if you typed it. We keep it
-  in our PostHog account and never sell it. We may list your business by name, place, website and logo
-  on dontbemichael.com. To have your business removed, from the site and from our records, email
-  hello@dontbemichael.com. The owner's name and public email come with it, only so we can contact you
-  about the app; an office set up before we said so is asked first. In the EU, the UK, Norway, Iceland
-  and Liechtenstein, setup asks before any of this is sent: without a tick we only count that one more
-  office in Europe is running, never which one. See
-  [`TELEMETRY.md`](./TELEMETRY.md#which-businesses-run-the-office).
-- **No other usage data.** Beyond that record the app sends nothing about how you use it. Failures
-  the developers can fix in code (a crash, a team member stuck in a loop) are reported
-  automatically, as fixed fields with no names, messages or files, so they get fixed. See
-  [`TELEMETRY.md`](./TELEMETRY.md).
+  The app itself also reaches the web: as you type a street address, it asks OpenStreetMap (Photon) for matching
+  addresses, sending only what you typed in that field; and it checks for updates.
+- **No reporting.** This fork sends its makers nothing: no business record, no failure reports. See [FORK.md](./FORK.md).
 
 ## For developers
 
@@ -378,7 +364,7 @@ You need Node.js 20 or newer, npm, and a C/C++ toolchain for `node-pty` (on a Ma
 `xcode-select --install`; on Windows, [`node-pty`'s prerequisites](https://github.com/microsoft/node-pty#dependencies)).
 
 ```bash
-git clone https://github.com/agentvivekkumar/dontbemichael.git
+git clone https://github.com/pupontech/dontbemichael.git
 cd dontbemichael
 npm install        # also rebuilds node-pty for Electron
 npm run dev        # the app with hot reload
@@ -415,7 +401,7 @@ developer controls, such as opening a Terminal in an agent's folder, are switche
 ## Contributing
 
 Contributions are welcome. Start with [`CONTRIBUTING.md`](./CONTRIBUTING.md). Found a bug or have an
-idea? [Open an issue](https://github.com/agentvivekkumar/dontbemichael/issues).
+idea? [Open an issue](https://github.com/pupontech/dontbemichael/issues).
 [`CONTRIBUTORS.md`](./CONTRIBUTORS.md) lists everyone with a merged pull request. Changes are in
 [`CHANGELOG.md`](./CHANGELOG.md).
 

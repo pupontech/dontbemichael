@@ -6,8 +6,8 @@ import { Field, Panel, hint } from './fieldText';
 import { Step } from './SetupStep';
 import { InfoTip } from './InfoTip';
 import {
-  appPasswordSteps, GOOGLE_APP_PASSWORDS_URL, GOOGLE_TWO_STEP_URL, IMAPS_PORT, PROVIDER_ORDER, PROVIDER_PRESETS, SMTPS_PORT, SUBMISSION_PORT,
-  googleStepUrl, guessServers, isGoogleProvider, providerForAddress, type MailProvider, type MailServer, type MailboxRecord
+  appPasswordSteps, ENTRA_APPS_URL, GOOGLE_APP_PASSWORDS_URL, GOOGLE_TWO_STEP_URL, IMAPS_PORT, PROVIDER_ORDER, PROVIDER_PRESETS, SMTPS_PORT, SUBMISSION_PORT,
+  googleStepUrl, guessServers, isGoogleProvider, providerForAddress, type MailProvider, type MailServer, type MailboxRecord, type MicrosoftApp
 } from '@shared/mailboxes';
 
 /**
@@ -28,7 +28,7 @@ import {
  * browser is open, Cancel and Escape stop the sign in; while the mailbox is
  * tested they wait, as for a password.
  */
-export function AddMailboxDialog({ fix, suggestedAddress, gmailSignIn = false, onClose, onSaved }: {
+export function AddMailboxDialog({ fix, suggestedAddress, gmailSignIn = false, microsoftApp, onClose, onSaved }: {
   /** The mailbox being fixed; absent when adding. */
   fix?: MailboxRecord;
   /** Adding: the address to start with, the company's email from setup
@@ -36,6 +36,8 @@ export function AddMailboxDialog({ fix, suggestedAddress, gmailSignIn = false, o
   suggestedAddress?: string;
   /** This build can sign a Gmail mailbox in with Google. */
   gmailSignIn?: boolean;
+  /** The app registration another Outlook mailbox already uses, to start with. */
+  microsoftApp?: MicrosoftApp;
   onClose: () => void;
   onSaved: (rec: MailboxRecord) => void;
 }) {
@@ -60,6 +62,13 @@ export function AddMailboxDialog({ fix, suggestedAddress, gmailSignIn = false, o
   // Google tile: sign in with Google, or an app password (D-DR1).
   const [method, setMethod] = useState<'google' | 'password'>(gmailSignIn ? 'google' : 'password');
   const signInWithGoogle = gmailSignIn && isGoogleProvider(provider) && method === 'google';
+  // Outlook signs in through the business's own app registration (FORK.md).
+  const outlook = provider === 'outlook';
+  const signsIn = signInWithGoogle || outlook;
+  const knownApp = fix?.microsoft ?? microsoftApp;
+  const [clientId, setClientId] = useState(knownApp?.clientId ?? '');
+  const [tenant, setTenant] = useState(knownApp && knownApp.tenant !== 'common' ? knownApp.tenant : '');
+  const canSignIn = !!address.trim() && (!outlook || !!clientId.trim());
   // The sign in's stage: the browser is open (Cancel stops it), then the test.
   const [stage, setStage] = useState<'browser' | 'testing' | null>(null);
   const boxRef = useRef<HTMLDivElement>(null);
@@ -69,9 +78,9 @@ export function AddMailboxDialog({ fix, suggestedAddress, gmailSignIn = false, o
 
   // Adding starts on the service choice; fixing starts on the new password,
   // or on Sign in with Google when that is the way.
-  useEffect(() => { (fix ? (signInWithGoogle ? signInRef.current : passRef.current) : firstRef.current)?.focus(); }, [fix]);
+  useEffect(() => { (fix ? (signsIn ? signInRef.current : passRef.current) : firstRef.current)?.focus(); }, [fix]);
   // A refused sign in puts focus on Sign in again.
-  useEffect(() => { if (error && signInWithGoogle) signInRef.current?.focus(); }, [error]);
+  useEffect(() => { if (error && signsIn) signInRef.current?.focus(); }, [error]);
   useEffect(() => window.cth.onMailGoogleSignInTesting?.(() => setStage((s) => (s ? 'testing' : s))), []);
 
   // Cancel while the browser is open stops the sign in; during the test, waits.
@@ -108,14 +117,16 @@ export function AddMailboxDialog({ fix, suggestedAddress, gmailSignIn = false, o
 
   const signIn = async (): Promise<void> => {
     setBusy(true); setError(null); setStage('browser');
-    const res = await window.cth.mailGoogleSignIn({ id: fix?.id, provider, address: address.trim() })
+    const res = await (outlook
+      ? window.cth.mailMicrosoftSignIn({ id: fix?.id, address: address.trim(), clientId, tenant })
+      : window.cth.mailGoogleSignIn({ id: fix?.id, provider, address: address.trim() }))
       .catch((e: unknown) => ({ ok: false as const, kind: 'unknown', reason: e instanceof Error ? e.message : String(e), cancelled: false }));
     setBusy(false); setStage(null);
     if (res.ok) onSaved(res.record);
     else if (!res.cancelled) setError(res.reason);
   };
 
-  const label = (p: MailProvider): string => (p === 'other' ? t('mailboxes.other') : p === 'gmail' ? t('mailboxes.googleTile') : PROVIDER_PRESETS[p].label);
+  const label = (p: MailProvider): string => (p === 'other' ? t('mailboxes.other') : p === 'gmail' ? t('mailboxes.googleTile') : p === 'outlook' ? t('mailboxes.outlook.tile') : PROVIDER_PRESETS[p].label);
 
   // Arrow keys move and choose within the service tiles (DESIGN.md 7.10a);
   // left and right follow reading direction.
@@ -180,10 +191,31 @@ export function AddMailboxDialog({ fix, suggestedAddress, gmailSignIn = false, o
         <Field label={t('mailboxes.address')}>
           <input
             type="email" value={address} disabled={!!fix || busy} onChange={(e) => setAddress(e.target.value)} className="cth-input" style={input} autoComplete="off" spellCheck={false}
-            onKeyDown={(e) => { if (signInWithGoogle && e.key === 'Enter' && !e.nativeEvent.isComposing && address.trim() && !busy) { e.preventDefault(); void signIn(); } }}
+            onKeyDown={(e) => { if (signsIn && e.key === 'Enter' && !e.nativeEvent.isComposing && canSignIn && !busy) { e.preventDefault(); void signIn(); } }}
           />
         </Field>
-        {signInWithGoogle ? (
+        {outlook ? (
+          <>
+            <ol style={{ listStyle: 'none', margin: '2px 0 0', padding: 0, display: 'flex', flexDirection: 'column', gap: 8 }}>
+              <Step n={1} title={t('mailboxes.outlook.step1Title')} line={t('mailboxes.outlook.step1Line')}>
+                <PixelButton variant="secondary" size="sm" onClick={() => { void window.cth.openExternal(ENTRA_APPS_URL); }}>{t('mailboxes.outlook.step1Open')}</PixelButton>
+              </Step>
+              <Step n={2} title={t('mailboxes.outlook.step2Title')} line={t('mailboxes.outlook.step2Line')} />
+            </ol>
+            <Field label={t('mailboxes.outlook.clientId')}>
+              <input value={clientId} disabled={busy} onChange={(e) => setClientId(e.target.value)} className="cth-input" style={input} autoComplete="off" spellCheck={false} />
+            </Field>
+            <Field label={t('mailboxes.outlook.tenant')}>
+              <input value={tenant} disabled={busy} onChange={(e) => setTenant(e.target.value)} className="cth-input" style={input} autoComplete="off" spellCheck={false} />
+            </Field>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+              <PixelButton buttonRef={signInRef} variant="primary" onClick={() => { void signIn(); }} disabled={busy || !canSignIn}>
+                {error ? t('google.signInAgain') : t('mailboxes.outlook.signIn')}
+              </PixelButton>
+              <InfoTip text={t('mailboxes.outlook.signInTip')} label={t('mailboxes.outlook.signInTipLabel')} />
+            </div>
+          </>
+        ) : signInWithGoogle ? (
           <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
             <PixelButton buttonRef={signInRef} variant="primary" onClick={() => { void signIn(); }} disabled={busy || !address.trim()}>
               {error ? t('google.signInAgain') : t('google.signIn')}
@@ -261,7 +293,7 @@ export function AddMailboxDialog({ fix, suggestedAddress, gmailSignIn = false, o
             </button>
           )}
           <PixelButton variant="secondary" onClick={cancel} disabled={busy && stage !== 'browser'}>{t('mailboxes.cancel')}</PixelButton>
-          {!signInWithGoogle && (
+          {!signsIn && (
             <PixelButton variant="primary" onClick={() => { void save(); }} disabled={busy || !address.trim() || !password.trim()}>
               {error ? t('mailboxes.tryAgain') : t('mailboxes.save')}
             </PixelButton>

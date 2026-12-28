@@ -97,20 +97,6 @@ test('an agent the app stops itself never reaches the exit report', { skip: proc
   assert.deepEqual(exits, []);
 });
 
-test('release builds carry the reports key into the app, and only a keyed build sends', () => {
-  // Value: protects=official releases can file reports at all; fails_when=the release Compile step loses FAILURE_REPORT_KEY, the main bundle stops defining __REPORT_KEY__, or the sender starts without the key; why_new=the canary posts with the CI secret directly, so it stays green while a release ships with an empty key; seam=none; no_claim=the secret's value or GitHub Actions runtime
-  const vite = read('electron.vite.config.ts');
-  assert.match(vite, /const defineMain = \{[\s\S]*?__REPORT_KEY__: JSON\.stringify\(process\.env\.FAILURE_REPORT_KEY \?\? ''\)[\s\S]*?\};/);
-  assert.match(vite, /main: \{[\s\S]*?define: defineMain/);
-  const release = read('.github/workflows/release.yml');
-  const compile = release.slice(release.indexOf('run: npm run build'), release.indexOf('\n      - ', release.indexOf('run: npm run build')));
-  assert.ok(compile.length > 0, 'the release Compile step exists');
-  assert.match(compile, /FAILURE_REPORT_KEY: \$\{\{ secrets\.FAILURE_REPORT_KEY \}\}/);
-  const index = read('src/main/index.ts');
-  assert.match(index, /createFailureSender\(\{\n\s+key: __REPORT_KEY__,/);
-  assert.match(index, /if \(AUTO_FAILURE_REPORTS && __REPORT_KEY__\) \{\n\s+(?:\/\/.*\n\s+)?setTimeout\(\(\) => \{ void failureSender\.tick\(\); \}, 60_000 \+ Math\.floor\(Math\.random\(\) \* 4 \* 60_000\)\)\.unref\(\);\n\s+setInterval\(\(\) => \{ void failureSender\.tick\(\); \}, SEND_EVERY_MS\)\.unref\(\);/);
-});
-
 test('the breaker beat reports a loop on constrain, as a valid report, and never a steer', () => {
   // Value: protects=a member stuck in a loop reaches the ledger as loop-agent; fails_when=the detail wording drifts from the schema (validateReport refuses it and the report is silently dropped), or a steer starts reporting; why_new=only breakerArm was tested, not runBreakerBeat's guard and detail; seam=none (the real breaker decides; loopAgentDetail is what runBreakerBeat calls); no_claim=the beat's timing and its other actions
   const crypto = require('node:crypto');
@@ -170,21 +156,6 @@ test('kept failures reach the file every 30 seconds and at quit', () => {
   const quit = index.indexOf("app.on('before-quit', (e) => {");
   assert.ok(quit > 0);
   assert.match(index.slice(quit), /^app\.on\('before-quit', \(e\) => \{\n  failures\.flush\(true\);\n  if \(allowQuit\) return;/, 'the flush runs before any early return');
-});
-
-test('DO_NOT_TRACK set in the login shell counts, fails closed, and is read away from crash handlers', () => {
-  // Value: protects=a Mac app opened from the Dock honours an export in ~/.zshrc or fish config, and a shell that cannot be read holds sending (SR4; security review, pass 2); fails_when=doNotTrack reads process.env only, a failed read counts as unset, or the blocking read runs in a crash handler or in builds that cannot send; why_new=security review and pass 2 red team; seam=none; no_claim=every shell's rc behaviour
-  const index = read('src/main/index.ts');
-  assert.match(index, /doNotTrack: \(\) => dntSet\(\) \|\| shellDnt === true,/);
-  assert.match(index, /holdSending: \(\) => shellDnt === null,/);
-  assert.match(index, /if \(AUTO_FAILURE_REPORTS && __REPORT_KEY__ && !dntSet\(\)\) \{/);
-  assert.match(index, /const retryMs = \[10 \* 60_000, 30 \* 60_000, 2 \* 3600_000, 6 \* 3600_000\];/, 'failed reads back off');
-  assert.match(index, /shellDnt = userShellDoNotTrack\(\);\n    if \(shellDnt !== null\) return;\n    if \(tries === 0\) \{ try \{ hive\.appendLog\(\{ kind: 'failure-report-held', reason: 'shell-unread' \}\);/, 'the hold is said once in the log');
-  assert.match(index, /setTimeout\(readShellDnt, retryMs\[Math\.min\(tries\+\+, retryMs\.length - 1\)\]\)\.unref\(\);/);
-  assert.ok(index.indexOf('let shellDnt: boolean | null = null;') < index.indexOf('const failures = createFailureReporter({'), 'declared before the reporter can call it');
-  const shell = read('src/main/shellEnv.ts');
-  assert.match(shell, /captureFromLoginShell\('printenv DO_NOT_TRACK'\)/);
-  assert.match(shell, /if \(out === null\) return null;/, 'a failed read is not cached as unset');
 });
 
 test('#793: one member outbox that cannot be read skips only that member, and names itself', async (t) => {

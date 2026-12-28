@@ -16,7 +16,7 @@ import { join, resolve, sep, basename, dirname, isAbsolute } from 'node:path';
 import { homedir, release as osRelease, tmpdir, totalmem, constants as osConstants } from 'node:os';
 import { agySandboxSupport, mergedMcpFile, ownerEntriesOnly, readAgyObject } from '../shared/agyBridge';
 import { PtyManager, type ProcessLaunch, type PtyExitInfo, type SpawnOptions } from './pty';
-import { resolveCommand as resolveCliCommand, userShellPath, userShellDoNotTrack } from './shellEnv';
+import { resolveCommand as resolveCliCommand, userShellPath } from './shellEnv';
 import { buildPtyEnv } from './ptyEnv';
 import { isSameOrInside } from './pathInside';
 import { extractDocumentTextApart } from './docTextProcess';
@@ -123,23 +123,14 @@ import { MailHandledStore } from './mailHandled';
 import { backupFileName, checkBackupPassword, inspectBackup, restoreBackup, writeBackup } from './backup';
 import { MIN_BACKUP_PASSWORD } from './backupSecrets';
 import { photonQueryUrl, readPhoton, type AddressSuggestion } from '../shared/photon';
-import { dntSet } from './doNotTrack';
 import { MailHoldStore } from './mailHolds';
 import { readRelease } from '../shared/mailHolds';
 import { createMemorySampler } from './memorySampler';
 import { createFailureReporter, FLUSH_MS } from './failureReport';
+import { microsoftSignIn, MicrosoftTokens, MicrosoftAuthError } from './microsoftAuth';
 import { quietConsoleStreams } from './consoleStreams';
 import { agoBucket, breakerArm, crashContextFor, EXIT_OTHERS_WINDOW_MS, exitOthers, hiddenFailContext, hiddenFailReason, loopAgentContext, loopAgentDetail, textSizeBucket } from '../shared/failureReport';
-import { createFailureSender, SEND_EVERY_MS } from './failureSender';
-import { createOfficeCountSender } from './officeCount';
 
-/** The failure reports key (docs/designs/auto-report-failures.md): injected by
- *  release CI from FAILURE_REPORT_KEY, '' in every other build. */
-declare const __REPORT_KEY__: string;
-/** Which businesses run the office (docs/designs/which-businesses-run-the-office.md):
- *  the PostHog project key, injected by release CI from OFFICE_COUNT_KEY, '' in
- *  every other build. */
-declare const __OFFICE_COUNT_KEY__: string;
 declare const __GOOGLE_CLIENT_ID__: string;
 /** Gmail through Sign in with Google (docs/designs/gmail-signin.md, GS-6). */
 declare const __GMAIL_SIGNIN__: boolean;
@@ -155,7 +146,7 @@ import { writeFileAtomic } from './atomicFile';
 import { IntegrationBroker } from './integrationBroker';
 import * as integrations from './integrations';
 import { agyMailServer } from './agyMail';
-import { MailService, MailError, GoogleAccountMailError, GOOGLE_MAIL_REFUSED, handleMailRequest, saveGmailSignIn, saveMailbox, removeMailbox, setMailboxKeep, setAgentCapabilities, setSendOnly, cannotStoreReason, classifyMailError, type AddMailboxInput } from './mail';
+import { MailService, MailError, GoogleAccountMailError, GOOGLE_MAIL_REFUSED, handleMailRequest, saveGmailSignIn, saveMicrosoftSignIn, MICROSOFT_MAIL_REFUSED, saveMailbox, removeMailbox, setMailboxKeep, setAgentCapabilities, setSendOnly, cannotStoreReason, classifyMailError, type AddMailboxInput } from './mail';
 import { EMAIL_IPC, gmailMessageUrl, parseEmailHref, type OpenAttachmentResult, type OriginalFailure, type OriginalResult } from '../shared/emailLink';
 import { fetchableUrl, frameNavigationAllowed, remotePictureUrls } from '../shared/emailFrame';
 import { findCommand, type FindCommand } from '../shared/findKeys';
@@ -165,7 +156,7 @@ import { openExternalGuarded } from './openExternal';
 import { standingFitCheck } from './standingCheck';
 import { fileFitCheck } from './fileFitCheck';
 import { terminalOverflowEvent } from '../shared/terminalOverflow';
-import { PROVIDER_PRESETS, grantPaused, hasMailTools, mailAccess, mailboxAddress, mailboxNeedsAttention, secretRefForMailbox, sendOnlyGrant, sendingFor, sendingMode, sendingWords, type SendingMode } from '../shared/mailboxes';
+import { microsoftAppFrom, PROVIDER_PRESETS, grantPaused, hasMailTools, mailAccess, mailboxAddress, mailboxNeedsAttention, secretRefForMailbox, sendOnlyGrant, sendingFor, sendingMode, sendingWords, type SendingMode } from '../shared/mailboxes';
 import { levelFor } from '../shared/agentDefinition';
 import { claudeBinFor, readClaudeMcpList } from './claudeMcpList';
 import { MemberAskStore } from './memberAsks';
@@ -186,7 +177,7 @@ import { ControlRegistry } from './control';
 import { WorkerWakeWatchdog, type WorkerWakeFacts } from './workerWake';
 import { inboxNudgeText } from '../shared/hiveNudge';
 import { resolveGodName } from '../shared/godIdentity';
-import { REPLY_CHECK, SHOW_DELIVERY_SWITCH, SHOW_GOOGLE, SHOW_LOCAL_GIT, SHOW_MAILBOXES, SHOW_WHATSAPP } from '../shared/buildFeatures';
+import { REPLY_CHECK, SHOW_DELIVERY_SWITCH, SHOW_GOOGLE, SHOW_LOCAL_GIT, SHOW_CASE_STUDY, SHOW_MAILBOXES, SHOW_WHATSAPP } from '../shared/buildFeatures';
 import { ReplyChecker } from './replyCheck';
 import { GMAIL_SCOPE, GOOGLE_SERVICES, gmailScopes, hasGoogleTools, scopesFor, secretRefForGoogle, type GoogleAccount, type GoogleLevel, type GoogleService } from '../shared/google';
 import { TodayCalendar } from './todayCalendar';
@@ -307,8 +298,6 @@ try {
 // in userData/failures.jsonl, the queue failureSender files from. Created
 // before the crash handlers so they can use it; `hive` and `officeBreak` are
 // read late, inside try, since they are made further down.
-// DO_NOT_TRACK as the login shell exports it (SR4): null until read.
-let shellDnt: boolean | null = null;
 /** The engine a failure ran on: the member's, else Michael's. */
 function failureEngineFor(agentId?: string): string {
   try {
@@ -334,31 +323,14 @@ const failures = createFailureReporter({
   // Declared below the reporter: a failure before then reports without it.
   memory: () => memorySampler.context(),
   officeBreakActive: () => { try { return officeBreak.current() !== null; } catch { return false; } },
-  doNotTrack: () => dntSet() || shellDnt === true,
-  // Nothing is sent until the shell has been read: an opt out never fails open.
-  holdSending: () => shellDnt === null,
+  doNotTrack: () => true,
+  holdSending: () => true,
   signalName: (n) => Object.entries(osConstants.signals).find(([, v]) => v === n)?.[0],
   readFile: (p) => { try { return readFileSync(p, 'utf8'); } catch (e) { if ((e as NodeJS.ErrnoException).code === 'ENOENT') return null; throw e; } },
   writeFile: (p, data) => writeFileAtomic(p, data),
   warn: (what, e) => console.warn(`[failure-report] ${what}:`, e)
 });
 setInterval(() => failures.flush(), FLUSH_MS).unref();
-// The shell read blocks for a moment, so it runs on a timer, never in a crash
-// handler, and only in a build that can send at all.
-if (AUTO_FAILURE_REPORTS && __REPORT_KEY__ && !dntSet()) {
-  // Each read blocks for up to 3 s, so failed reads back off: 10 min, 30 min,
-  // 2 h, then every 6 h. Sending stays held meanwhile, said once in the log.
-  const retryMs = [10 * 60_000, 30 * 60_000, 2 * 3600_000, 6 * 3600_000];
-  let tries = 0;
-  const readShellDnt = (): void => {
-    shellDnt = userShellDoNotTrack();
-    if (shellDnt !== null) return;
-    if (tries === 0) { try { hive.appendLog({ kind: 'failure-report-held', reason: 'shell-unread' }); } catch { /* best-effort */ } }
-    setTimeout(readShellDnt, retryMs[Math.min(tries++, retryMs.length - 1)]).unref();
-  };
-  setTimeout(readShellDnt, 20_000).unref();
-}
-
 // Keep the main process alive on an unexpected throw/rejection. The harness is a
 // multi-agent supervisor — a single stray throw (e.g. node-pty's ConPTY console
 // helper choking when a fast-exiting agent CLI's console is already gone) must
@@ -1245,41 +1217,8 @@ const pulse = new PulseService({
   }
 });
 hive.failureObserver = (kind, e, detail) => failures.reportFailure(kind, e, { detail });
-// Files what the reporter keeps into the private reports repo, every 10
-// minutes and a minute after start. Dev builds have no key: nothing is sent.
-const failureSender = createFailureSender({
-  key: __REPORT_KEY__,
-  appVersion: app.getVersion(),
-  reporter: failures,
-  fetch: (url, init) => fetch(url, init),
-  now: () => Date.now(),
-  log: (event) => { try { hive.appendLog(event); } catch { /* best-effort */ } },
-  timeout: (ms) => AbortSignal.timeout(ms)
-});
-if (AUTO_FAILURE_REPORTS && __REPORT_KEY__) {
-  // Offices share one key: spread the first send so a release does not burst.
-  setTimeout(() => { void failureSender.tick(); }, 60_000 + Math.floor(Math.random() * 4 * 60_000)).unref();
-  setInterval(() => { void failureSender.tick(); }, SEND_EVERY_MS).unref();
-}
-// Which businesses run the office (docs/designs/which-businesses-run-the-office.md):
-// the open office's name, place and kind, once a week, to the developer's
-// PostHog project. An owner who was asked and did not agree is only counted, never
-// named (shared/shareInfo.ts); nothing else stops it (owner D1, D2);
-// builds without the key (development, CI, source) never send.
-const officeCount = createOfficeCountSender({
-  key: __OFFICE_COUNT_KEY__,
-  readConfig: () => readConfig(),
-  officeId: () => currentOfficeId(),
-  statePath: () => officeDataPath('office-count.json'),
-  readFile: (path) => { try { return readFileSync(path, 'utf8'); } catch { return null; } },
-  writeFile: (path, data) => { mkdirSync(dirname(path), { recursive: true }); writeFileSync(path, data); },
-  fetch: (url, init) => fetch(url, init),
-  now: () => Date.now(),
-  log: (event) => { try { hive.appendLog(event); } catch { /* best-effort */ } },
-  timeout: (ms) => AbortSignal.timeout(ms)
-});
-officeCount.start();
-onConfigWritten((next) => officeCount.configWritten(next));
+// This fork sends no failure reports and no record of the business: both
+// senders were removed (FORK.md).
 // The office log kinds Pulse counts, and the board each tick reads. Every
 // event also goes to the failure reporter first, which classifies it and
 // never throws (docs/designs/auto-report-failures.md, eng E-R2).
@@ -1333,8 +1272,9 @@ const mailService = new MailService({
   // A Gmail mailbox signed in with Google (docs/designs/gmail-signin.md) logs
   // in with its Google account's token. Read at call time: googleTokens and
   // googleClient are set up below.
-  getAccessToken: (id, minValidMs) => mailboxAccessToken(id, minValidMs),
+  getAccessToken: (id, minValidMs) => ((readConfig().mailboxes ?? []).find((m) => m.id === id)?.auth === 'microsoft' ? outlookAccessToken(id, minValidMs) : mailboxAccessToken(id, minValidMs)),
   forgetAccessToken: (id) => {
+    microsoftTokens.forget(id);
     const acct = (readConfig().mailboxes ?? []).find((m) => m.id === id)?.googleAccountId;
     if (acct) googleTokens.forget(acct);
   },
@@ -1345,6 +1285,33 @@ const mailService = new MailService({
   handled: new MailHandledStore(() => persist.database(), () => pulseOffice()),
   log: (line) => console.log(line)
 });
+
+/** Outlook mailboxes' access tokens (FORK.md). The refresh token is the
+ *  mailbox's own secret, so removing the mailbox removes the sign in. */
+const microsoftTokens = new MicrosoftTokens({
+  app: (id) => (readConfig().mailboxes ?? []).find((m) => m.id === id && m.auth === 'microsoft')?.microsoft,
+  refreshToken: (id) => {
+    const ref = secretRefForMailbox(id);
+    const v = integrations.getSecret(ref);
+    // Stored but unreadable right now: not a refused sign in.
+    if (v === undefined && integrations.hasSecret(ref)) throw new MicrosoftAuthError('network', 'The stored Microsoft sign in could not be read on this computer right now.');
+    return v;
+  },
+  keep: (id, token) => {
+    const r = integrations.setSecret(secretRefForMailbox(id), token);
+    if (!r.ok) console.error('[mail] newer Microsoft sign in not stored:', id);
+  }
+});
+
+/** An Outlook mailbox's access token, its failures in the mail service's kinds. */
+async function outlookAccessToken(id: string, minValidMs: number): Promise<{ token: string; expiresAt: number }> {
+  try { return await microsoftTokens.getFresh(id, minValidMs); } catch (e) {
+    if (!(e instanceof MicrosoftAuthError)) throw e;
+    if (e.kind === 'refused') throw new MailError('auth', MICROSOFT_MAIL_REFUSED);
+    if (e.kind === 'bad-app') throw new MailError('provider-blocked', e.message);
+    throw new MailError('network', e.message);
+  }
+}
 
 /** A signed in mailbox's access token, through its Google account. The
  *  account's own status comes first (mailboxNeedsAttention): a removed,
@@ -1379,7 +1346,7 @@ function markMailboxStatus(id: string, status: 'connected' | 'needs-attention', 
   writeConfig({ mailboxes: list.map((m) => (m.id === id ? { ...m, status, statusReason: status === 'needs-attention' ? reason : undefined, updatedAt: Date.now() } : m)) });
   try {
     if (status === 'needs-attention') {
-      if (!raiseMailboxCard(id, rec.address, reason, rec.auth === 'google')) owedMailboxCards.add(id);
+      if (!raiseMailboxCard(id, rec.address, reason, rec.auth === 'google' || rec.auth === 'microsoft')) owedMailboxCards.add(id);
     } else {
       owedMailboxCards.delete(id);
       if (rec.status === 'needs-attention') closeMailboxCard(id, `${rec.address} is connected again.`);
@@ -1405,7 +1372,7 @@ function raiseMailboxCard(id: string, address: string, reason?: string, signedIn
     dependsOn: [],
     priority: 1,
     createdAt: new Date().toISOString(),
-    humanQA: [{ q: `**${address} stopped working: ${reason ?? (signedIn ? 'Google refused the sign in' : 'the mail server refused the password')}**\n\nOpen [Settings, Connections, Mailboxes](dbm:settings/connections/mailboxes) and ${next}.`, askedAt: new Date().toISOString(), raisedBy: 'god' }]
+    humanQA: [{ q: `**${address} stopped working: ${reason ?? (signedIn ? 'the sign in was refused' : 'the mail server refused the password')}**\n\nOpen [Settings, Connections, Mailboxes](dbm:settings/connections/mailboxes) and ${next}.`, askedAt: new Date().toISOString(), raisedBy: 'god' }]
   };
   return hive.addTask(card) || hive.patchTask(cardId, { status: 'blocked', humanQA: card.humanQA });
 }
@@ -1414,7 +1381,7 @@ function retryMailboxCards(): void {
   for (const id of owedMailboxCards) {
     const rec = (readConfig().mailboxes ?? []).find((m) => m.id === id);
     try {
-      if (rec?.status !== 'needs-attention' || raiseMailboxCard(id, rec.address, rec.statusReason, rec.auth === 'google')) owedMailboxCards.delete(id);
+      if (rec?.status !== 'needs-attention' || raiseMailboxCard(id, rec.address, rec.statusReason, rec.auth === 'google' || rec.auth === 'microsoft')) owedMailboxCards.delete(id);
     } catch (e) { console.error('[mail] ask me card:', e); }
   }
 }
@@ -5264,7 +5231,6 @@ function switchOffice(newHome: string, mode: 'move' | 'fresh', oldHome: string |
   // Repoint config and relaunch so every service re-bootstraps against newHome.
   // (Identical recovery path to resetAll — relaunch is the clean re-bind.)
   // The relaunched app counts the new office; nothing more is sent from here.
-  try { officeCount.stop(); } catch (e) { console.error('[changeHome] officeCount.stop:', e); }
   allowQuit = true;
   // The old office's running time and buffered points land before the switch.
   try { pulseTelemetry.runningPause(officeStopped()); pulseTelemetry.flush(); } catch (e) { console.error('[changeHome] pulse flush:', e); }
@@ -5782,6 +5748,7 @@ ipcMain.handle('mail:remove', (_evt, id: unknown) => {
   if (typeof id !== 'string') return { ok: false, affected: [] };
   const rec = (readConfig().mailboxes ?? []).find((m) => m.id === id);
   const res = removeMailbox(mailService, mailAdmin, id);
+  microsoftTokens.reset(id);
   if (res.ok && rec?.status === 'needs-attention') closeMailboxCard(id, `${rec.address} was removed in Settings.`);
   return res;
 });
@@ -5909,6 +5876,45 @@ ipcMain.handle('mail:googleSignIn', async (evt, input: unknown) => {
       closeGoogleCard(out.record.googleAccountId, `${out.record.address} is signed in again.`);
       googleSignedInAgain(out.record.googleAccountId);
     }
+    if (before) closeMailboxCard(out.record.id, `${out.record.address} is connected again.`);
+    else mailboxNotes.mailboxAdded(out.record.address);
+  }
+  return out;
+});
+/** An Outlook or Microsoft 365 mailbox through Sign in with Microsoft
+ *  (FORK.md): add one, or sign one in again (`id`). Shares the one browser sign
+ *  in at a time, with its Cancel and Reopen, with Google's. */
+ipcMain.handle('mail:microsoftSignIn', async (evt, input: unknown) => {
+  if (!fromAppPage(evt)) return { ok: false, kind: 'unsupported', reason: 'Outlook sign in is not available here.' };
+  const i = (input && typeof input === 'object' ? input : {}) as { id?: unknown; address?: unknown; clientId?: unknown; tenant?: unknown };
+  const address = typeof i.address === 'string' ? i.address.trim() : '';
+  const id = typeof i.id === 'string' ? i.id : undefined;
+  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(address)) return { ok: false, kind: 'invalid', reason: 'That does not look like an email address.' };
+  const made = microsoftAppFrom(i.clientId, i.tenant);
+  if (!made.ok) return { ok: false, kind: 'invalid', reason: made.reason };
+  if (googleSigningIn) return { ok: false, kind: 'invalid', reason: 'A sign in is already open in your browser. Finish it there first.' };
+  const before = id ? (readConfig().mailboxes ?? []).find((m) => m.id === id) : undefined;
+  googleSigningIn = true;
+  const abort = new AbortController();
+  googleSignInAbort = abort;
+  let res: Awaited<ReturnType<typeof microsoftSignIn>>;
+  try {
+    res = await microsoftSignIn({
+      app: made.app, loginHint: before?.microsoftAccount ?? address, signal: abort.signal,
+      openExternal: (url) => shell.openExternal(url),
+      onUrl: (url) => { googleSignInUrl = url; }
+    });
+  } finally {
+    googleSigningIn = false;
+    googleSignInUrl = null;
+    if (googleSignInAbort === abort) googleSignInAbort = null;
+  }
+  if (abort.signal.aborted) return { ok: false, kind: 'cancelled', reason: 'Sign in was cancelled.', cancelled: true };
+  if (!res.ok) return { ok: false, kind: res.cancelled ? 'cancelled' : 'auth', reason: res.reason, cancelled: res.cancelled === true };
+  try { evt.sender.send('mail:googleSignInTesting'); } catch { /* window gone */ }
+  const out = await saveMicrosoftSignIn(mailService, mailAdmin, (mid, token, s) => microsoftTokens.prime(mid, token, s), PROVIDER_PRESETS.outlook, { id, address, app: made.app }, res);
+  console.log(out.ok ? `[mail] microsoft sign in: saved ${out.record.id}` : `[mail] microsoft sign in: not saved (${out.kind})`);
+  if (out.ok) {
     if (before) closeMailboxCard(out.record.id, `${out.record.address} is connected again.`);
     else mailboxNotes.mailboxAdded(out.record.address);
   }
@@ -7301,7 +7307,6 @@ function teardownAndQuit(): void {
   // Each teardown step is best-effort: a throw here (e.g. a dying child or a
   // half-torn-down socket) must never abort the quit or pop a crash dialog.
   try { clearMissionTimers(); } catch (e) { console.error('[quit] clearMissionTimers:', e); }
-  try { officeCount.stop(); } catch (e) { console.error('[quit] officeCount.stop:', e); }
   try { stopAlwaysOnBeats(); } catch (e) { console.error('[quit] stopAlwaysOnBeats:', e); }
   try { integrationBroker.stop(); } catch (e) { console.error('[quit] broker.stop:', e); }
   try { mailService.closeAll(); } catch (e) { console.error('[quit] mail.closeAll:', e); }
@@ -7412,7 +7417,6 @@ ipcMain.handle('app:closingTimeSaid', (_evt, ids: unknown) => {
 function stopForReset(tag: string, opts: { keepPersist?: boolean } = {}): void {
   const step = (name: string, fn: () => void): void => { try { fn(); } catch (e) { console.error(`[${tag}] ${name}:`, e); } };
   step('clearMissionTimers', () => clearMissionTimers());
-  step('officeCount.stop', () => officeCount.stop());
   step('stopAlwaysOnBeats', () => stopAlwaysOnBeats());
   step('broker.stop', () => integrationBroker.stop());
   step('mail.closeAll', () => mailService.closeAll());
@@ -7942,12 +7946,12 @@ ipcMain.handle('caseStudy:savePdf', async (_evt, input: unknown, openMailApp: un
   try { writeFileSync(paths.pdf, out.pdf); writeFileSync(paths.html, out.html); } catch { return { ok: false, kind: 'failed' }; }
   // No mailbox can send (D1): the mail app opens with our address and the
   // permission line, and the owner attaches the file just saved.
-  if (openMailApp === true) { const url = caseStudy.mailto(i); if (url) void shell.openExternal(url).catch(() => undefined); }
+  if (SHOW_CASE_STUDY && openMailApp === true) { const url = caseStudy.mailto(i); if (url) void shell.openExternal(url).catch(() => undefined); }
   return { ok: true, path: paths.pdf };
 });
 ipcMain.handle('caseStudy:send', (_evt, input: unknown, mailbox: unknown) => {
   const i = caseInput(input);
-  return i ? caseStudy.send(i, mailbox) : { ok: false, kind: 'failed', reason: '' };
+  return SHOW_CASE_STUDY && i ? caseStudy.send(i, mailbox) : { ok: false, kind: 'failed', reason: '' };
 });
 ipcMain.handle('caseStudy:dismissInvite', () => pulse.caseStudyInviteDone());
 ipcMain.handle('runCompare:lastRuns', (_evt, agentId: unknown) => (typeof agentId === 'string' ? runCompare.lastRuns(agentId) : []));

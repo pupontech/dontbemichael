@@ -193,7 +193,7 @@ export const StudioStage = memo(function StudioStage({ config: initialConfig, bl
       const status = mailboxNeedsAttention(config, m);
       return {
         id: m.id, kind: 'mail', label: `${m.address.split('@')[0]}@`, title: m.address, owner, ownerId: owner?.id,
-        broken: status.needs, reason: status.reason, signedIn: m.auth === 'google'
+        broken: status.needs, reason: status.reason, signedIn: m.auth === 'google' || m.auth === 'microsoft'
       };
     }),
     ...(wa ? [{

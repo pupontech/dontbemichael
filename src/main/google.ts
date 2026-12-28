@@ -834,7 +834,7 @@ export function markGoogleNeedsAttention(deps: Pick<GoogleAdminDeps, 'getConfig'
 
 export const OTHER_BUILD_REASON = 'This sign in was made by another build of the app. Sign in again.';
 /** Google refused the build's key: a new sign in cannot help (the Today card offers none). */
-export const KEY_REFUSED_REASON = 'Google refused this build\'s Google key. Signing in again will not help; update the app from dontbemichael.com.';
+export const KEY_REFUSED_REASON = 'Google refused this build\'s Google key. Signing in again will not help; update the app from github.com/pupontech/dontbemichael.';
 
 /** Accounts a build with another key made: they need a new sign-in. An account
  *  marked only for that, back on the build whose key made it, works again. */

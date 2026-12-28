@@ -7,32 +7,32 @@
 - **Find words in an open file or email.** A search box at the top marks every match, counts them and steps through them. Cmd+F goes to it (Ctrl+F on Windows and Linux), and to the search on Tasks and in the Dictionary.
 - **Long files open fast.** A long log or table opens in about a second, where it could take fifteen or freeze the window.
 - **The office works again after a wide card.** Opening a file from a Needs you card that was open wide could leave everything taking no clicks until you reopened the app.
-- **Setup asks first in the EU.** A new office in the EU, the UK, Norway, Iceland or Liechtenstein shares its business details with us only if you tick a box, and you can stop in Settings. Offices already set up work as before.
+- **This is a fork.** It reports nothing to the original makers and adds Outlook and Microsoft 365 mailboxes. See [FORK.md](https://github.com/pupontech/dontbemichael/blob/main/FORK.md).
 
-Every feature, release by release: [docs/FEATURES.md](https://github.com/agentvivekkumar/dontbemichael/blob/main/docs/FEATURES.md)
+Every feature, release by release: [docs/FEATURES.md](https://github.com/pupontech/dontbemichael/blob/main/docs/FEATURES.md)
 
 ## Download
 
 | Platform | Download |
 |---|---|
-| Mac (Apple Silicon and Intel) | [`Dont-Be-Michael-0.7.5-mac-universal.dmg`](https://github.com/agentvivekkumar/dontbemichael/releases/latest/download/Dont-Be-Michael-0.7.5-mac-universal.dmg) |
+| Mac (Apple Silicon and Intel) | [`Dont-Be-Michael-0.7.5-mac-universal.dmg`](https://github.com/pupontech/dontbemichael/releases/latest/download/Dont-Be-Michael-0.7.5-mac-universal.dmg) |
 
 <!-- windows -->
-**Windows 11 (x64):** [`Dont-Be-Michael-0.7.5-win-x64-setup.exe`](https://github.com/agentvivekkumar/dontbemichael/releases/download/v0.7.5/Dont-Be-Michael-0.7.5-win-x64-setup.exe). ARM PCs aren't supported. It is signed by Vivek Kumar. While Windows is still getting to know a new signature, it may say **Windows protected your PC**: click **More info**, check the publisher reads Vivek Kumar, then click **Run anyway**.
+**Windows 11 (x64):** [`Dont-Be-Michael-0.7.5-win-x64-setup.exe`](https://github.com/pupontech/dontbemichael/releases/download/v0.7.5/Dont-Be-Michael-0.7.5-win-x64-setup.exe). ARM PCs aren't supported. It is not signed, so Windows may say **Windows protected your PC**: click **More info**, then **Run anyway**.
 <!-- /windows -->
 
 <!-- linux -->
-**Linux (x64):** for Ubuntu and Debian, [`Dont-Be-Michael-0.7.5-linux-x86_64.deb`](https://github.com/agentvivekkumar/dontbemichael/releases/download/v0.7.5/Dont-Be-Michael-0.7.5-linux-x86_64.deb). For other distributions, [`Dont-Be-Michael-0.7.5-linux-x86_64.AppImage`](https://github.com/agentvivekkumar/dontbemichael/releases/download/v0.7.5/Dont-Be-Michael-0.7.5-linux-x86_64.AppImage). It needs Ubuntu 24.04, Debian 13 or a system as new.
+**Linux (x64):** for Ubuntu and Debian, [`Dont-Be-Michael-0.7.5-linux-x86_64.deb`](https://github.com/pupontech/dontbemichael/releases/download/v0.7.5/Dont-Be-Michael-0.7.5-linux-x86_64.deb). For other distributions, [`Dont-Be-Michael-0.7.5-linux-x86_64.AppImage`](https://github.com/pupontech/dontbemichael/releases/download/v0.7.5/Dont-Be-Michael-0.7.5-linux-x86_64.AppImage). It needs Ubuntu 24.04, Debian 13 or a system as new.
 <!-- /linux -->
 
-[Source code (zip)](https://github.com/agentvivekkumar/dontbemichael/archive/refs/tags/v0.7.5.zip) · [Source code (tar.gz)](https://github.com/agentvivekkumar/dontbemichael/archive/refs/tags/v0.7.5.tar.gz)
+[Source code (zip)](https://github.com/pupontech/dontbemichael/archive/refs/tags/v0.7.5.zip) · [Source code (tar.gz)](https://github.com/pupontech/dontbemichael/archive/refs/tags/v0.7.5.tar.gz)
 
 ## Installing on your Mac
 
 1. Open the downloaded `.dmg` and drag **Don't Be Michael** into your Applications folder.
 2. Open it from Applications. The first time, macOS asks if you're sure you want to open an app downloaded from the internet. Click **Open**.
 
-You only do this once. The app is signed with an Apple Developer ID and notarized by Apple.
+You only do this once. This fork's app is not signed or notarized.
 
 You also need [Claude Code](https://docs.claude.com/en/docs/claude-code) installed and signed in.
 

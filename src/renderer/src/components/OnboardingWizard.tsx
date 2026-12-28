@@ -3,7 +3,6 @@ import { DEFAULT_HOME, businessHomeCandidates, numberedHomes } from '@shared/off
 import { CompanyProfileFields, localCurrency, localTimeZone } from './CompanyProfileFields';
 import { CareQuestion } from './CareQuestion';
 import { cleanPrivacyChoices, type CareGroup, type PrivacyChoices } from '@shared/privacyRule';
-import { asksToShare, finishAnswer } from '@shared/shareInfo';
 import { cityLine, cleanCompanyProfile, missingDetailFields, missingProfileFields, prefillLegalName, type CompanyProfile, type RequiredProfileField } from '@shared/companyProfile';
 import { asksIndustry, teamFor } from '@shared/industries';
 import { useEffect, useRef, useState } from 'react';
@@ -15,7 +14,6 @@ import lockupDark from '@brandkit/logo/lockup/dbm-lockup-horizontal-dark.svg?url
 import { PixelButton } from './PixelButton';
 import { Icon, type IconName } from './Icon';
 import { InfoTip } from './InfoTip';
-import { CONTACT_EMAIL } from '@shared/appName';
 import { SpritePortrait } from './SpritePortrait';
 import { ProviderLogo } from './ProviderLogo';
 import { modelsForProvider, onboardingEngineChoices, teamDefaultsFromMichael, type AgentProvider, type HarnessConfig } from '@/store/config';
@@ -577,11 +575,7 @@ export function OnboardingWizard({ onComplete, preview, add }: OnboardingWizardP
         businessType: businessType === OTHER_BUSINESS ? undefined : businessType,
         businessName: businessName.trim() || undefined,
         businessCity: businessCity.trim() || undefined,
-        // Setup said the owner's name and public email go to the makers of the
-        // app, or asked first where the law wants a yes (shareInfo.ts). An
-        // office continued from its record skipped those steps, so it keeps its
-        // own answers, or is asked on Needs you.
-        companyProfile: finishAnswer(cleanCompanyProfile(profile), resuming),
+        companyProfile: cleanCompanyProfile(profile),
         // Who the business looks after sets what the team may ask the internet
         // (shared/privacyRule.ts). Unanswered, customers' names stay in.
         privacy: care ? { care } : undefined,
@@ -788,11 +782,8 @@ export function OnboardingWizard({ onComplete, preview, add }: OnboardingWizardP
                     they need to know what it's called and where it is. Neither is
                     ever used as an id or a path. */}
                 <div style={{ display: 'grid', gridTemplateColumns: '1fr', gap: 10 }}>
-                  {/* The info icon says the app tells the developer this business runs
-                      the office (which-businesses-run-the-office.md, D1). */}
                   <Field
                     label={<>{t('onboarding.business.nameLabel')}{' '}<span style={requiredMark}>{t('companyProfile.required')}</span></>}
-                    info={asksToShare(profile.address?.country) ? t('companyProfile.shareInfoTip') : t('onboarding.business.countInfo', { email: CONTACT_EMAIL })}
                   >
                     <input
                       value={businessName}
@@ -852,8 +843,6 @@ export function OnboardingWizard({ onComplete, preview, add }: OnboardingWizardP
                   onChange={setProfile}
                   parts={['essentials']}
                   asks={industryAsks}
-                  contact
-                  askShare
                   businessType={businessType}
                   teamOffer={fitting && { name: fitting.displayName, onUse: () => { setBusinessType(fitting.businessType); setError(undefined); } }}
                   missing={triedBusiness ? profileGaps : []}
@@ -869,7 +858,7 @@ export function OnboardingWizard({ onComplete, preview, add }: OnboardingWizardP
                   {t('onboarding.details.intro', { godName })}
                 </div>
                 {triedDetails && gapNote(detailGaps)}
-                <CompanyProfileFields value={profile} onChange={setProfile} parts={['details', 'hint']} contact askShare emailRequired
+                <CompanyProfileFields value={profile} onChange={setProfile} parts={['details', 'hint']} emailRequired
                   missing={triedDetails ? detailGaps : []} />
                 <CareQuestion value={care} onChange={setCare} />
               </>
